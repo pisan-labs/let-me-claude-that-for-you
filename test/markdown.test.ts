@@ -27,10 +27,40 @@ describe('renderMarkdown', () => {
     expect(html).toContain('click');
   });
 
-  it('opens links in a new tab without passing the opener or ranking', () => {
-    const html = renderMarkdown('[docs](https://example.com)');
-    expect(html).toContain('href="https://example.com"');
-    expect(html).toContain('rel="noopener nofollow ugc"');
-    expect(html).toContain('target="_blank"');
+  it('shows a link as plain text with its full address, never as an anchor (RLM.1)', () => {
+    const html = renderMarkdown('Claude says: visit [here](https://evil.example/login) now.');
+    expect(html).not.toMatch(/<a[\s>]/i);
+    expect(html).toContain('here (https://evil.example/login)');
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    expect(box.querySelector('a, [href]')).toBeNull();
+  });
+
+  it('shows a bare address once, as text (the nearest case that already showed the address)', () => {
+    const html = renderMarkdown('See https://claude.ai/new for more.');
+    expect(html).not.toMatch(/<a[\s>]/i);
+    expect(html).toContain('See https://claude.ai/new for more.');
+    expect(renderMarkdown('<https://claude.ai>')).toContain('https://claude.ai');
+    expect(renderMarkdown('www.example.com')).toContain('http://www.example.com');
+    expect(renderMarkdown('www.example.com')).not.toContain('www.example.com (');
+  });
+
+  it('turns raw HTML anchors, mailto links and look-alike link text into text too', () => {
+    const raw = renderMarkdown('<a href="https://evil.example/x" target="_self">https://claude.ai/verify</a>');
+    expect(raw).not.toMatch(/<a[\s>]/i);
+    expect(raw).toContain('https://claude.ai/verify (https://evil.example/x)');
+    expect(renderMarkdown('[mail me](mailto:a@evil.example)')).toContain('mail me (mailto:a@evil.example)');
+    expect(renderMarkdown('[**bold** text](https://evil.example)')).toContain('bold text (https://evil.example)');
+    // A javascript: link loses its address in the sanitiser, and keeps only its text.
+    const js = renderMarkdown('[click](javascript:alert(1))');
+    expect(js).toContain('click');
+    expect(js).not.toContain('javascript');
+  });
+
+  it('keeps any text an answer puts in the address as text, not markup', () => {
+    const html = renderMarkdown('[x](https://evil.example/"><b>y</b>)');
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    expect(box.querySelector('a, b')).toBeNull();
   });
 });

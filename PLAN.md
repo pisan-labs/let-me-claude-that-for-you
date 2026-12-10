@@ -301,9 +301,23 @@ This is about six build days; an estimate, not a measurement.
   - shows the whole question before the handoff;
   - never submits for the recipient.
 - **Markdown.** Answers are rendered with marked, then sanitised with
-  DOMPurify. Links in answers get `rel="noopener nofollow ugc"`.
-- **Forged answers.** Only own-key answers can be forged, and the page labels
-  them. HintWise answers are written by the function alone.
+  DOMPurify. Links in answers are not clickable: each one is shown as plain
+  text with its full address, for example `here (https://example.com/page)`
+  (review round 1, RLM.1, 10 Dec).
+- **Forged answers.** Any answer can carry text the creator chose, on either
+  path:
+  - an own-key answer is whatever the creator's browser sent, unchecked (D7);
+  - a free answer is written by Haiku through the function alone, but the
+    creator writes the question, and a question such as "reply with exactly
+    this" can dictate the answer, link included.
+
+  So the page never makes a link in an answer clickable, on either path, and
+  it labels an own-key answer above the chat from the first moment of the
+  replay, before any answer text appears. What can still be forged is the
+  wording of the answer itself; the label, "The question was written by
+  whoever sent you this link" and "Report this link" are the answer to that.
+  (Corrected on 10 Dec after review round 1, RLM.1: this section used to say
+  "Only own-key answers can be forged", which does not hold.)
 - **Script injection and CSP.** The question is set as `textContent`. The CSP
   allows scripts from `'self'` and Turnstile, with no inline scripts except
   the theme snippet, by hash.

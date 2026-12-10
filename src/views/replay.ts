@@ -115,6 +115,8 @@ export async function mountReplay(root: HTMLElement, code: string, deps: ReplayD
     { class: 'replay', 'aria-labelledby': 'replay-h' },
     el('h1', { id: 'replay-h', class: 'visually-hidden' }, 'Someone asked Claude for you'),
     el('p', { class: 'caption', 'aria-live': 'polite', 'data-r': 'caption' }),
+    // An own-key answer is the creator's to word: say so before any of it plays (RLM.1).
+    clip.source === 'byok' ? el('p', { class: 'source byok-note', 'data-r': 'byok-note' }, sourceLine(clip)) : null,
     scene(),
     el('div', { class: 'controls', 'data-r': 'controls' }, el('button', { type: 'button', 'data-r': 'skip' }, 'Skip to the answer')),
     el(

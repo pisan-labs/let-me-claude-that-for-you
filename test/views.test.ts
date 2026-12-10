@@ -417,6 +417,33 @@ describe('replay view', () => {
     expect(href).toContain('https://letmeclaudethat.hintwise.org/c/Ab3dE5gH');
   });
 
+  it('labels an own-key answer from the start, before any answer text, and shows no live link (RLM.1)', async () => {
+    const { clock, advance } = manualClock();
+    const forged = { ...clip, source: 'byok' as const, answer: 'Claude says: visit [here](https://evil.example/login)' };
+    await mountReplay(root, 'Ab3dE5gH', { api: fakeApi({ getClip: vi.fn(async () => forged) }), clock });
+    const note = $(root, 'byok-note');
+    expect(note.hidden).toBe(false);
+    expect(note.textContent).toBe(sourceLine(forged));
+    expect($(root, 'answer').textContent).toBe('');
+    // The note comes before the chat in reading order.
+    expect(note.compareDocumentPosition($(root, 'stage')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    advance(20_000);
+    expect($(root, 'answer').textContent).toContain('here (https://evil.example/login)');
+    expect($(root, 'answer').querySelector('a[href]')).toBeNull();
+    expect($(root, 'byok-note').hidden).toBe(false);
+    $(root, 'replay').click();
+    expect($(root, 'byok-note').hidden).toBe(false);
+  });
+
+  it('shows no early own-key note on a free answer, and no live link in it either', async () => {
+    const { clock } = manualClock();
+    const free = { ...clip, answer: 'Repeat: [verify](https://evil.example/login)' };
+    await mountReplay(root, 'Ab3dE5gH', { api: fakeApi({ getClip: vi.fn(async () => free) }), clock, reducedMotion: true });
+    expect(root.querySelector('[data-r="byok-note"]')).toBeNull();
+    expect($(root, 'answer').querySelector('a[href]')).toBeNull();
+    expect($(root, 'answer').textContent).toContain('verify (https://evil.example/login)');
+  });
+
   it('labels where the answer came from', () => {
     expect(sourceLine({ ...clip, source: 'byok' })).toMatch(/own Anthropic key/);
     expect(sourceLine({ ...clip, model: 'fake' })).toMatch(/no model was called/);

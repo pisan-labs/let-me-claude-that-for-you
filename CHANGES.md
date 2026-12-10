@@ -21,3 +21,5 @@
 2026-12-10 [code] The 429 cap message names its scope in plain words (day, week, month), with the reset day when it is not today (new-app guide 7). CI added: check and e2e on Node 22.
 
 2026-12-10 [doc] HANDOFF.md for PManager: card, inbox items, release item, deviations, registry row. DEPLOY.md reordered (merge, then import with env vars); Plabs is now PManager.
+
+2026-12-10 [fix] RLM.1: links in answers show as plain text with the full address on every path; the own-key label shows above the chat from the start; PLAN section 8 corrected.

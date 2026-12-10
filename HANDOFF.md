@@ -273,14 +273,16 @@ From PLAN.md, changed during the build:
      possible.
    - Mitigations:
      - Turnstile is required here too;
-     - the replay labels such answers: "Answered with the sender's own
-       Anthropic key. HintWise did not make or check this answer.";
+     - the replay labels such answers, above the chat from the start of the
+       replay (RLM.1): "Answered with the sender's own Anthropic key.
+       HintWise did not make or check this answer.";
      - length caps;
      - Markdown rendered through DOMPurify under the CSP;
      - "Report this link".
    - Manager may want to judge this as a product risk, not only a code one.
 2. **Rendering:** `src/lib/markdown.ts` (marked plus DOMPurify, with images,
-   styles and forms forbidden, and links forced to `rel="noopener nofollow ugc"`).
+   styles and forms forbidden; since review round 1, RLM.1, links are shown as
+   plain text with their full address, never as anchors).
    Also the CSP in `csp.ts`, a build-time meta tag with
    `frame-ancestors 'none'` as a header in `netlify.toml`.
 3. **Input cleaning:** `src/shared/text.ts` strips invisible characters (Unicode
