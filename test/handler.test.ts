@@ -73,8 +73,19 @@ describe('POST /api/clips', () => {
     expect((await res.json()).error).toBe('not-configured');
   });
 
+  it('when the gateway refuses the app, says free answers are off and offers the own key (RLM.5)', async () => {
+    const res = await handle(post({ question: 'q?' }), undefined, deps({ provider: provider({ kind: 'off' }) }));
+    expect(res.status).toBe(503);
+    const body = await res.json();
+    expect(body.error).toBe('not-configured');
+    expect(body.message).toMatch(/own Anthropic key/);
+    expect(body.message).not.toMatch(/try again in a minute/);
+  });
+
   it('refuses new links without a bot check, and when the check fails', async () => {
-    expect((await handle(post({ question: 'q?' }), undefined, deps({ botCheck: null }))).status).toBe(503);
+    const paused = await handle(post({ question: 'q?' }), undefined, deps({ botCheck: null }));
+    expect(paused.status).toBe(503);
+    expect((await paused.json()).error).toBe('paused');
     const check = vi.fn(async () => false);
     const d = deps({ botCheck: check, clientIp: '203.0.113.9' });
     const res = await handle(post({ question: 'q?', turnstileToken: 'tok' }), undefined, d);

@@ -63,6 +63,17 @@ describe('gateway provider', () => {
     ).toEqual({ kind: 'ok', text: 'Part', model: 'claude-haiku-5-5', truncated: true });
   });
 
+  it('reports the app switched off or not set up as off, not as a passing error (RLM.5)', async () => {
+    const auth = setup(reply(401, { error: 'auth', anonymous: true, message: 'The app key is not valid.' }));
+    expect(await auth.provider.answer('q')).toEqual({ kind: 'off' });
+    expect(auth.log).toHaveBeenCalledWith('gateway 401 auth');
+    expect(await setup(reply(403, { error: 'app', message: 'not enabled' })).provider.answer('q')).toEqual({ kind: 'off' });
+    // Other refusals stay errors.
+    expect((await setup(reply(403, 'Forbidden')).provider.answer('q')).kind).toBe('error');
+    expect((await setup(reply(403, { error: 'origin' })).provider.answer('q')).kind).toBe('error');
+    expect((await setup(reply(500, { error: 'app' })).provider.answer('q')).kind).toBe('error');
+  });
+
   it('logs errors by status only, never the question', async () => {
     const { provider, log } = setup(reply(400, { error: 'model not allowed' }));
     expect(await provider.answer('secret question')).toEqual({ kind: 'error', message: 'gateway 400' });

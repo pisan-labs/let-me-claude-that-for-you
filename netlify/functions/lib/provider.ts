@@ -12,6 +12,8 @@ export type AnswerResult =
   | { kind: 'ok'; text: string; model: string; truncated: boolean }
   | { kind: 'cap'; scope: string; resetsAt: string }
   | { kind: 'refused' }
+  /** The gateway refuses this app: switched off, or not set up for visitors yet. */
+  | { kind: 'off' }
   | { kind: 'error'; message: string };
 
 export interface AnswerOptions {

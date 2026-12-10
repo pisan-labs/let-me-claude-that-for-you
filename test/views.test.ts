@@ -236,6 +236,22 @@ describe('create view', () => {
     expect(document.activeElement).toBe($(root, 'key'));
   });
 
+  it('offers the own key when free answers are off, but not for other failures (RLM.5)', async () => {
+    const failWith = (err: ApiError) => fakeApi({ createClip: vi.fn(async () => Promise.reject(err)) });
+    const cases: [ApiError, boolean][] = [
+      [new ApiError(503, 'not-configured', 'Free answers are switched off right now. You can still make a link with your own Anthropic key.'), true],
+      [new ApiError(503, 'paused', 'New links are paused: the bot check is not set up.'), false],
+      [new ApiError(502, 'upstream', 'Claude could not be reached.'), false],
+    ];
+    for (const [err, offered] of cases) {
+      mountCreate(root, { api: failWith(err), origin: 'https://x', storage });
+      submit('q?');
+      await flush();
+      expect($(root, 'error').textContent).toBe(err.message);
+      expect($(root, 'use-key').hidden, err.code).toBe(!offered);
+    }
+  });
+
   it('waits for the bot check, sends its token, and resets it after each try', async () => {
     let token: string | undefined = undefined;
     const widget: BotWidget = { token: () => token, reset: vi.fn() };

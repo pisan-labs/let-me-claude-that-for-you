@@ -373,7 +373,9 @@ export function mountCreate(root: HTMLElement, deps: CreateDeps): void {
       track('link_created', { tone, source: m });
     } catch (err) {
       status.textContent = '';
-      showError(errorMessage(err), m === 'hintwise' && err instanceof ApiError && err.code === 'cap');
+      // The own key helps when the free answers are used up or switched off (RLM.5).
+      const offerKey = m === 'hintwise' && err instanceof ApiError && (err.code === 'cap' || err.code === 'not-configured');
+      showError(errorMessage(err), offerKey);
     } finally {
       submit.disabled = false;
       bot?.reset();

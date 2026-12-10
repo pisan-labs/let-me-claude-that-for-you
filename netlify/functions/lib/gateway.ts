@@ -80,6 +80,9 @@ export function gatewayProvider(o: GatewayOptions): AnswerProvider {
         // Status and the gateway's error word only: never the question or a key.
         const word = isObject(body) && typeof body.error === 'string' ? body.error.slice(0, 120) : '';
         log(`gateway ${res.status} ${word}`);
+        // 401 auth: the app key is not (yet) known, before anon-setup or after
+        // anon-off; 403 app: the kill switch. Retrying will not help (RLM.5).
+        if ((res.status === 401 && word === 'auth') || (res.status === 403 && word === 'app')) return { kind: 'off' };
         return { kind: 'error', message: `gateway ${res.status}` };
       }
       const t = answerText(body);

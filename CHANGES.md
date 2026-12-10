@@ -31,3 +31,5 @@
 2026-12-10 [fix] RLM.3: the bot check accepts only tokens solved on letmeclaudethat.hintwise.org for the action create-link (not checked with the fake provider).
 
 2026-12-10 [fix] RLM.4: a 9 s budget per new link: siteverify 3 s, the gateway gets what is left less 1 s for the store, no paid call under 2 s; the store is read before paying.
+
+2026-12-10 [fix] RLM.5: when the gateway refuses the app (401 auth, 403 app), the API answers 503 not-configured and the page offers the own-key path instead of "try again".

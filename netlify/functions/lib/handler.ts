@@ -117,7 +117,8 @@ async function create(req: Request, deps: Deps): Promise<Response> {
     return fail(503, 'not-configured', 'Free answers are not switched on yet. You can use your own Anthropic key.');
   }
 
-  if (!deps.botCheck) return fail(503, 'not-configured', 'New links are paused: the bot check is not set up.');
+  // 'paused', not 'not-configured': the own key would not help here, since it needs the check too.
+  if (!deps.botCheck) return fail(503, 'paused', 'New links are paused: the bot check is not set up.');
   if (!(await deps.botCheck(body.turnstileToken, deps.clientIp))) {
     return fail(403, 'bot-check', 'Please complete the check that you are not a robot, then try again.');
   }
@@ -145,6 +146,8 @@ async function create(req: Request, deps: Deps): Promise<Response> {
     switch (result.kind) {
       case 'cap':
         return fail(429, 'cap', 'The free answers are used up for now.', { scope: result.scope, resetsAt: result.resetsAt });
+      case 'off':
+        return fail(503, 'not-configured', 'Free answers are switched off right now. You can still make a link with your own Anthropic key.');
       case 'refused':
         return fail(422, 'refused', 'Claude declined to answer this one, so no link was made.');
       case 'error':
