@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
-import { renderMarkdown } from '../src/lib/markdown';
+import { describe, expect, it, vi } from 'vitest';
+import { marked } from 'marked';
+import { MAX_NESTING, nestingDepth, renderMarkdown } from '../src/lib/markdown';
 
 describe('renderMarkdown', () => {
   it('renders lists, emphasis and code', () => {
@@ -27,10 +28,108 @@ describe('renderMarkdown', () => {
     expect(html).toContain('click');
   });
 
-  it('opens links in a new tab without passing the opener or ranking', () => {
-    const html = renderMarkdown('[docs](https://example.com)');
-    expect(html).toContain('href="https://example.com"');
-    expect(html).toContain('rel="noopener nofollow ugc"');
-    expect(html).toContain('target="_blank"');
+  it('shows a link as plain text with its full address, never as an anchor (RLM.1)', () => {
+    const html = renderMarkdown('Claude says: visit [here](https://evil.example/login) now.');
+    expect(html).not.toMatch(/<a[\s>]/i);
+    expect(html).toContain('here (https://evil.example/login)');
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    expect(box.querySelector('a, [href]')).toBeNull();
+  });
+
+  it('shows a bare address once, as text (the nearest case that already showed the address)', () => {
+    const html = renderMarkdown('See https://claude.ai/new for more.');
+    expect(html).not.toMatch(/<a[\s>]/i);
+    expect(html).toContain('See https://claude.ai/new for more.');
+    expect(renderMarkdown('<https://claude.ai>')).toContain('https://claude.ai');
+    expect(renderMarkdown('www.example.com')).toContain('http://www.example.com');
+    expect(renderMarkdown('www.example.com')).not.toContain('www.example.com (');
+  });
+
+  it('turns raw HTML anchors, mailto links and look-alike link text into text too', () => {
+    const raw = renderMarkdown('<a href="https://evil.example/x" target="_self">https://claude.ai/verify</a>');
+    expect(raw).not.toMatch(/<a[\s>]/i);
+    expect(raw).toContain('https://claude.ai/verify (https://evil.example/x)');
+    expect(renderMarkdown('[mail me](mailto:a@evil.example)')).toContain('mail me (mailto:a@evil.example)');
+    expect(renderMarkdown('[**bold** text](https://evil.example)')).toContain('bold text (https://evil.example)');
+    // A javascript: link loses its address in the sanitiser, and keeps only its text.
+    const js = renderMarkdown('[click](javascript:alert(1))');
+    expect(js).toContain('click');
+    expect(js).not.toContain('javascript');
+  });
+
+  it('keeps any text an answer puts in the address as text, not markup', () => {
+    const html = renderMarkdown('[x](https://evil.example/"><b>y</b>)');
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    expect(box.querySelector('a, b')).toBeNull();
+  });
+
+  it('falls back to plain text when an answer nests too deep to parse (RLM.2)', () => {
+    for (const deep of ['- '.repeat(2000) + 'x', '> - '.repeat(2000) + 'x']) {
+      const html = renderMarkdown(deep);
+      const box = document.createElement('div');
+      box.innerHTML = html;
+      expect(box.textContent).toContain('x');
+      expect(box.querySelector('ul, blockquote')).toBeNull();
+    }
+    // The nearest case that parsed before still renders as Markdown.
+    expect(renderMarkdown('- '.repeat(MAX_NESTING) + 'x')).toContain('<ul>');
+    expect(renderMarkdown('- '.repeat(MAX_NESTING + 1) + 'x')).not.toContain('<ul>');
+    expect(renderMarkdown('<b>&</b> [a](https://e.example)\nline')).toContain('<b>&amp;</b>');
+  });
+
+  it('escapes the plain-text fallback', () => {
+    const html = renderMarkdown('- '.repeat(2000) + '<img src=x onerror=alert(1)> & [a](https://e.example)\nnext');
+    expect(html).not.toMatch(/<img|<a[\s>]/i);
+    expect(html).toContain('&lt;img');
+    expect(html).toContain('<br>');
+  });
+
+  it('measures nesting per line, for lists, numbers and quotes, in linear time', () => {
+    expect(nestingDepth('plain\n- one\n  - two')).toBe(1);
+    expect(nestingDepth('- 1. > - x')).toBe(4);
+    expect(nestingDepth('>>>> x')).toBe(4);
+    expect(nestingDepth('-x\n1.x\n')).toBe(0);
+    const small = '> - '.repeat(1000);
+    const big = '> - '.repeat(2000);
+    const t0 = performance.now();
+    expect(nestingDepth(small)).toBe(2000);
+    const t1 = performance.now();
+    expect(nestingDepth(big)).toBe(4000);
+    const t2 = performance.now();
+    // Linear: twice the input costs about twice as much, far from four times.
+    expect(t2 - t1).toBeLessThan(Math.max(20, (t1 - t0) * 3.5));
+  });
+
+  it('falls back to plain text if the parser throws on anything else', () => {
+    const spy = vi.spyOn(marked, 'parse').mockImplementationOnce(() => {
+      throw new RangeError('Maximum call stack size exceeded');
+    });
+    expect(renderMarkdown('**a**')).toBe('<p>**a**</p>');
+    spy.mockRestore();
+    expect(renderMarkdown('**a**')).toContain('<strong>a</strong>');
+  });
+
+  it('keeps only the tags and attributes an answer needs (RLM.9)', () => {
+    const html = renderMarkdown(
+      '<a id="replay-h" name="x">t</a> <p id="caption" name="n" class="c" hidden>p</p>\n\n<textarea>ta</textarea><select><option>o</option></select><details open><summary>s</summary>d</details>',
+    );
+    expect(html).not.toMatch(/\sid=|\sname=|\sclass=|\shidden|<textarea|<select|<option|<details|<summary/i);
+    expect(html).toContain('ta');
+    expect(html).toContain('d');
+  });
+
+  it('still renders what answers use: numbered lists, tables, code, quotes, strike-through', () => {
+    const html = renderMarkdown(
+      '3. three\n4. four\n\n| a | b |\n|:-:|---|\n| 1 | 2 |\n\n> quote\n\n~~old~~ `x`\n\n### Head\n\n---',
+    );
+    expect(html).toContain('<ol start="3">');
+    expect(html).toMatch(/<th align="center">a<\/th>/);
+    expect(html).toContain('<blockquote>');
+    expect(html).toContain('<del>old</del>');
+    expect(html).toContain('<code>x</code>');
+    expect(html).toContain('<h3>Head</h3>');
+    expect(html).toContain('<hr>');
   });
 });

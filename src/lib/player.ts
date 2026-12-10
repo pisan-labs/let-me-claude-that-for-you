@@ -19,9 +19,26 @@ export interface Playback {
   readonly done: boolean;
 }
 
-export function play(events: ReplayEvent[], apply: (e: ReplayEvent) => void, clock: Clock = realClock): Playback {
+/**
+ * Plays the events through `apply`. An event that throws is reported and
+ * skipped, so the rest still play and `end` always arrives (RLM.2).
+ */
+export function play(
+  events: ReplayEvent[],
+  apply: (e: ReplayEvent) => void,
+  clock: Clock = realClock,
+  onError: (err: unknown) => void = (err) => console.error(err),
+): Playback {
   const pending = new Map<number, unknown>();
   let done = false;
+
+  const safely = (e: ReplayEvent) => {
+    try {
+      apply(e);
+    } catch (err) {
+      onError(err);
+    }
+  };
 
   const finish = () => {
     done = true;
@@ -32,7 +49,7 @@ export function play(events: ReplayEvent[], apply: (e: ReplayEvent) => void, clo
   events.forEach((e, i) => {
     const id = clock.setTimeout(() => {
       pending.delete(i);
-      apply(e);
+      safely(e);
       if (e.type === 'end') finish();
     }, e.at);
     pending.set(i, id);
@@ -43,7 +60,7 @@ export function play(events: ReplayEvent[], apply: (e: ReplayEvent) => void, clo
       if (done) return;
       const left = [...pending.keys()].sort((a, b) => a - b).map((i) => events[i]);
       finish();
-      for (const e of collapse(left)) apply(e);
+      for (const e of collapse(left)) safely(e);
     },
     cancel: finish,
     get done() {

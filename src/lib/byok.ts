@@ -5,7 +5,11 @@
  */
 import { ANSWER_MODEL, answerRequest, answerText, type AnswerRequest } from '../shared/answer';
 
-/** The HintWise template's storage key, so a key saved in one HintWise app is offered here. */
+/**
+ * The HintWise template's storage key name. Each *.hintwise.org app is its
+ * own origin, so this browser storage is not shared with any other app: a
+ * key saved here is offered only here (RLM.9).
+ */
 export const KEY_STORAGE = 'hintwise.anthropicKey';
 
 export type ByokReason = 'key' | 'limit' | 'refused' | 'empty' | 'network' | 'other';

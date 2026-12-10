@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { play } from '../src/lib/player';
 import { manualClock } from './helpers';
 import {
@@ -115,6 +115,28 @@ describe('play', () => {
     expect((seen[1] as { text: string }).text).toBe('ab');
     advance(1000);
     expect(seen).toHaveLength(4);
+  });
+
+  it('one event that throws does not stop the rest, on skip or on the clock (RLM.2)', () => {
+    const onError = vi.fn();
+    const { clock } = manualClock();
+    const seen: string[] = [];
+    const apply = (e: ReplayEvent) => {
+      if (e.type === 'compose' || e.type === 'caption') throw new Error('boom');
+      seen.push(e.type);
+    };
+    const p = play(events, apply, clock, onError);
+    p.skip();
+    expect(seen).toEqual(['send', 'end']);
+    expect(p.done).toBe(true);
+    expect(onError).toHaveBeenCalledTimes(2);
+
+    const timed = manualClock();
+    const seen2: string[] = [];
+    const q = play(events, (e) => (e.type === 'end' ? seen2.push('end') : apply(e)), timed.clock, onError);
+    timed.advance(1000);
+    expect(seen2).toEqual(['end']);
+    expect(q.done).toBe(true);
   });
 
   it('cancel stops without applying more', () => {

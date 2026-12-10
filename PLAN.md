@@ -229,7 +229,9 @@ move to Supabase later changes one file.
 **Before the first deploy, each with the owner's yes** (as first planned; DEPLOY.md has the order that holds, and D4 reuses the platform's Turnstile widget instead of step 5):
 1. Rename `pisan-labs/let-me-claude-that-for-you` to
    `pisan-labs/letmeclaudethat`. HintWise wants the repository name to match
-   the slug, and GitHub redirects the old name.
+   the slug, and GitHub redirects the old name. **Dropped** (owner, 10 Dec:
+   "no need to rename repository, proceed as is"): the repository stays
+   `pisan-labs/let-me-claude-that-for-you`.
 2. The owner imports the repository in Netlify, with previews off.
 3. PManager runs "Attach custom domain" for `letmeclaudethat.hintwise.org`
    (owner-approval gate).
@@ -297,13 +299,33 @@ This is about six build days; an estimate, not a measurement.
   - strips Unicode tag characters (U+E0000 to U+E007F), bidirectional
     controls (U+202A to U+202E, U+2066 to U+2069) and zero-width characters
     (U+200B to U+200D, U+2060, U+FEFF) from questions and answers, in the
-    browser and again in the function;
+    browser and again in the function. Since review round 1 (RLM.7) also the
+    variation selectors supplement, the direction marks, the invisible
+    operators, the soft hyphen, the combining grapheme joiner, the Hangul
+    fillers, the Mongolian vowel separator and the interlinear annotation
+    characters; the zero-width joiner stays inside emoji sequences, and one
+    variation selector may follow a character (`src/shared/text.ts` lists
+    them all);
   - shows the whole question before the handoff;
   - never submits for the recipient.
 - **Markdown.** Answers are rendered with marked, then sanitised with
-  DOMPurify. Links in answers get `rel="noopener nofollow ugc"`.
-- **Forged answers.** Only own-key answers can be forged, and the page labels
-  them. HintWise answers are written by the function alone.
+  DOMPurify. Links in answers are not clickable: each one is shown as plain
+  text with its full address, for example `here (https://example.com/page)`
+  (review round 1, RLM.1, 10 Dec).
+- **Forged answers.** Any answer can carry text the creator chose, on either
+  path:
+  - an own-key answer is whatever the creator's browser sent, unchecked (D7);
+  - a free answer is written by Haiku through the function alone, but the
+    creator writes the question, and a question such as "reply with exactly
+    this" can dictate the answer, link included.
+
+  So the page never makes a link in an answer clickable, on either path, and
+  it labels an own-key answer above the chat from the first moment of the
+  replay, before any answer text appears. What can still be forged is the
+  wording of the answer itself; the label, "The question was written by
+  whoever sent you this link" and "Report this link" are the answer to that.
+  (Corrected on 10 Dec after review round 1, RLM.1: this section used to say
+  "Only own-key answers can be forged", which does not hold.)
 - **Script injection and CSP.** The question is set as `textContent`. The CSP
   allows scripts from `'self'` and Turnstile, with no inline scripts except
   the theme snippet, by hash.

@@ -153,6 +153,51 @@ test('reduced motion shows the end without animation', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Continue in Claude' })).toBeVisible();
 });
 
+for (const [tone, steps] of [
+  ['snarky', ['Step 1: open Claude.', 'Step 2: type the question.', 'Step 3: press Enter.', 'Step 4: read the answer.']],
+  ['kind', ["Here's a shortcut for next time. First, open Claude.", 'Then type your question, just as you asked it.', 'Press Enter.', 'And here is the answer.']],
+  ['teach', ['Asking Claude takes three steps. One: open Claude.', 'Two: type the question.', 'Three: press Enter.', 'The answer arrives in seconds.']],
+] as const) {
+  test(`reduced motion lists the ${tone} steps with the end state (acceptance F2)`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route(`**/api/clips/${clip.code}`, (route) => route.fulfill({ json: { ...clip, tone } }));
+    await page.goto(`/c/${clip.code}`);
+    const list = page.getByRole('list', { name: 'The steps' });
+    await expect(list).toBeVisible();
+    await expect(list.getByRole('listitem')).toHaveText([...steps]);
+    await expect(page.locator('.md')).toContainText('Cool it in cold water.');
+    await expect(page.getByRole('link', { name: 'Continue in Claude' })).toBeVisible();
+  });
+}
+
+test('an own-key answer is labelled from the start, and its links are not clickable (RLM.1)', async ({ page }) => {
+  const forged = { ...clip, source: 'byok', answer: 'Claude says: visit [here](https://evil.example/login)\n\nOr https://claude.ai.' };
+  await page.route(`**/api/clips/${clip.code}`, (route) => route.fulfill({ json: forged }));
+  await page.goto(`/c/${clip.code}`);
+  const note = page.locator('[data-r="byok-note"]');
+  await expect(note).toBeVisible();
+  await expect(note).toHaveText(/own Anthropic key/);
+  // The label is there while the answer is still empty.
+  await expect(page.locator('[data-r="answer"]')).toHaveText('');
+  await expect(page.locator('.msg.user')).toBeVisible({ timeout: 10_000 });
+  await expect(note).toBeVisible();
+  await page.getByRole('button', { name: 'Skip to the answer' }).click();
+  await expect(page.locator('[data-r="answer"]')).toContainText('here (https://evil.example/login)');
+  await expect(page.locator('[data-r="answer"] a[href]')).toHaveCount(0);
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+});
+
+test('a free answer shows no clickable link either', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const free = { ...clip, answer: 'Repeat: [verify](https://evil.example/login)' };
+  await page.route(`**/api/clips/${clip.code}`, (route) => route.fulfill({ json: free }));
+  await page.goto(`/c/${clip.code}`);
+  await expect(page.locator('[data-r="answer"]')).toContainText('verify (https://evil.example/login)');
+  await expect(page.locator('[data-r="answer"] a[href]')).toHaveCount(0);
+  await expect(page.locator('[data-r="byok-note"]')).toHaveCount(0);
+});
+
 test('a missing link explains itself', async ({ page }) => {
   await page.route('**/api/clips/Nope0000', (route) =>
     route.fulfill({ status: 404, json: { error: 'not-found', message: 'No such link.' } }),

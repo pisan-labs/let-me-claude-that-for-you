@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { APP_SLUG, gatewayProvider, GATEWAY_URL, PUBLIC_ANON_KEY } from '../netlify/functions/lib/gateway';
+import { APP_SLUG, gatewayProvider, GATEWAY_TIMEOUT_MS, GATEWAY_URL, PUBLIC_ANON_KEY } from '../netlify/functions/lib/gateway';
 import { providerFromEnv } from '../netlify/functions/lib/provider';
-import { botCheckFromEnv, noBotCheck, SITEVERIFY_URL, turnstileCheck } from '../netlify/functions/lib/turnstile';
+import { botCheckFromEnv, noBotCheck, SITE_HOST, SITEVERIFY_TIMEOUT_MS, SITEVERIFY_URL, TURNSTILE_ACTION, turnstileCheck } from '../netlify/functions/lib/turnstile';
 
 const APP_KEY = 'k'.repeat(44);
 
@@ -63,6 +63,17 @@ describe('gateway provider', () => {
     ).toEqual({ kind: 'ok', text: 'Part', model: 'claude-haiku-5-5', truncated: true });
   });
 
+  it('reports the app switched off or not set up as off, not as a passing error (RLM.5)', async () => {
+    const auth = setup(reply(401, { error: 'auth', anonymous: true, message: 'The app key is not valid.' }));
+    expect(await auth.provider.answer('q')).toEqual({ kind: 'off' });
+    expect(auth.log).toHaveBeenCalledWith('gateway 401 auth');
+    expect(await setup(reply(403, { error: 'app', message: 'not enabled' })).provider.answer('q')).toEqual({ kind: 'off' });
+    // Other refusals stay errors.
+    expect((await setup(reply(403, 'Forbidden')).provider.answer('q')).kind).toBe('error');
+    expect((await setup(reply(403, { error: 'origin' })).provider.answer('q')).kind).toBe('error');
+    expect((await setup(reply(500, { error: 'app' })).provider.answer('q')).kind).toBe('error');
+  });
+
   it('logs errors by status only, never the question', async () => {
     const { provider, log } = setup(reply(400, { error: 'model not allowed' }));
     expect(await provider.answer('secret question')).toEqual({ kind: 'error', message: 'gateway 400' });
@@ -81,9 +92,36 @@ describe('gateway provider', () => {
     expect(await net.provider.answer('q')).toEqual({ kind: 'error', message: 'network' });
     const slow = new Error('timed out');
     slow.name = 'TimeoutError';
-    const t = setup(slow);
-    expect(await t.provider.answer('q')).toEqual({ kind: 'error', message: 'timeout' });
-    expect(t.log).toHaveBeenCalledWith('gateway timeout');
+    let clock = 1_000;
+    const fetchFn = vi.fn<typeof fetch>(async () => {
+      clock += 5_002;
+      throw slow;
+    });
+    const log = vi.fn();
+    const timed = gatewayProvider({ appKey: APP_KEY, fetch: fetchFn, log, now: () => clock });
+    expect(await timed.answer('q', { timeoutMs: 5_000 })).toEqual({ kind: 'error', message: 'timeout' });
+    expect(log).toHaveBeenCalledWith('gateway timeout after 5002 ms (limit 5000 ms)');
+  });
+
+  it('uses the time the handler gives it, else its own default (RLM.4)', async () => {
+    const seen: number[] = [];
+    const spy = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => {
+      seen.push(ms);
+      return new AbortController().signal;
+    });
+    try {
+      const { provider } = setup(reply(200, { content: [{ type: 'text', text: 'x' }], stop_reason: 'end_turn' }));
+      await provider.answer('q', { timeoutMs: 4_321 });
+      await provider.answer('q');
+      expect(seen).toEqual([4_321, GATEWAY_TIMEOUT_MS]);
+      expect(GATEWAY_TIMEOUT_MS).toBeLessThan(10_000);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('gives siteverify 3 s at most (RLM.4)', async () => {
+    expect(SITEVERIFY_TIMEOUT_MS).toBe(3_000);
   });
 
   it('is chosen only with a long enough app key', () => {
@@ -95,7 +133,7 @@ describe('gateway provider', () => {
 
 describe('turnstile', () => {
   it('verifies the token with the secret and the visitor\'s address', async () => {
-    const fetchFn = vi.fn<typeof fetch>(async () => reply(200, { success: true }));
+    const fetchFn = vi.fn<typeof fetch>(async () => reply(200, { success: true, action: 'create-link', hostname: SITE_HOST }));
     const check = turnstileCheck('sec', fetchFn);
     expect(await check('tok', '203.0.113.9')).toBe(true);
     const [url, init] = fetchFn.mock.calls[0];
@@ -104,6 +142,33 @@ describe('turnstile', () => {
     expect(form.get('secret')).toBe('sec');
     expect(form.get('response')).toBe('tok');
     expect(form.get('remoteip')).toBe('203.0.113.9');
+  });
+
+  it('accepts only a token solved for this action on this site (RLM.3)', async () => {
+    const answer = (body: Record<string, unknown>) => turnstileCheck('sec', vi.fn<typeof fetch>(async () => reply(200, { success: true, ...body })));
+    expect(TURNSTILE_ACTION).toBe('create-link');
+    expect(SITE_HOST).toBe('letmeclaudethat.hintwise.org');
+    expect(await answer({ action: 'create-link', hostname: 'letmeclaudethat.hintwise.org' })('tok')).toBe(true);
+    expect(await answer({ action: 'create-link', hostname: 'LetMeClaudeThat.HintWise.org' })('tok')).toBe(true);
+    // A sign-in token from the same widget, on this host or another HintWise host.
+    expect(await answer({ action: 'sign-in', hostname: 'letmeclaudethat.hintwise.org' })('tok')).toBe(false);
+    expect(await answer({ action: 'create-link', hostname: 'auth.hintwise.org' })('tok')).toBe(false);
+    expect(await answer({ action: 'create-link', hostname: 'letmeclaudethat.hintwise.org.evil.example' })('tok')).toBe(false);
+    expect(await answer({ action: 'create-link', hostname: 'localhost' })('tok')).toBe(false);
+    expect(await answer({ action: 'create-link' })('tok')).toBe(false);
+    expect(await answer({ hostname: 'letmeclaudethat.hintwise.org' })('tok')).toBe(false);
+  });
+
+  it('checks host and action on the real site, not with the fake provider', async () => {
+    const solvedLocally = vi.fn<typeof fetch>(async () => reply(200, { success: true, action: '', hostname: 'example.com' }));
+    vi.stubGlobal('fetch', solvedLocally);
+    try {
+      expect(await botCheckFromEnv({ TURNSTILE_SECRET: 's', LLM_PROVIDER: 'fake' })!('tok')).toBe(true);
+      expect(await botCheckFromEnv({ TURNSTILE_SECRET: 's', LLM_PROVIDER: 'gateway' })!('tok')).toBe(false);
+      expect(await botCheckFromEnv({ TURNSTILE_SECRET: 's' })!('tok')).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('fails closed', async () => {

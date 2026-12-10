@@ -12,10 +12,17 @@ export type AnswerResult =
   | { kind: 'ok'; text: string; model: string; truncated: boolean }
   | { kind: 'cap'; scope: string; resetsAt: string }
   | { kind: 'refused' }
+  /** The gateway refuses this app: switched off, or not set up for visitors yet. */
+  | { kind: 'off' }
   | { kind: 'error'; message: string };
 
+export interface AnswerOptions {
+  /** How long the call may take: what is left of the function's budget (handler.ts). */
+  timeoutMs?: number;
+}
+
 export interface AnswerProvider {
-  answer(question: string): Promise<AnswerResult>;
+  answer(question: string, options?: AnswerOptions): Promise<AnswerResult>;
 }
 
 export const FAKE_MODEL = 'fake';

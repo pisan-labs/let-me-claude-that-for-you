@@ -235,6 +235,8 @@ export function mountCreate(root: HTMLElement, deps: CreateDeps): void {
   const myLinksList = part(view, 'my-links-list');
   const bot = deps.mountBot?.(part(view, 'bot')) ?? null;
   let current: Created | null = null;
+  /** The last own-key answer, paid for on the creator's account, until a link holds it (RLM.8). */
+  let kept: { question: string; answer: string; model: string } | null = null;
   keyInput.value = remembered;
 
   const mode = (): Mode =>
@@ -342,9 +344,11 @@ export function mountCreate(root: HTMLElement, deps: CreateDeps): void {
     try {
       let created: Created;
       if (m === 'byok') {
-        const { answer, model } = await ask(key, check.question);
+        if (kept?.question !== check.question) kept = { question: check.question, ...(await ask(key, check.question)) };
+        const { answer, model } = kept;
         status.textContent = 'Saving your link…';
         created = await deps.api.createClip({ question: check.question, tone, source: 'byok', answer, model, turnstileToken });
+        kept = null;
       } else {
         created = await deps.api.createClip({ question: check.question, tone, turnstileToken });
       }
@@ -373,7 +377,13 @@ export function mountCreate(root: HTMLElement, deps: CreateDeps): void {
       track('link_created', { tone, source: m });
     } catch (err) {
       status.textContent = '';
-      showError(errorMessage(err), m === 'hintwise' && err instanceof ApiError && err.code === 'cap');
+      // The own key helps when the free answers are used up or switched off (RLM.5).
+      const offerKey = m === 'hintwise' && err instanceof ApiError && (err.code === 'cap' || err.code === 'not-configured');
+      const keptNote =
+        m === 'byok' && kept?.question === check.question
+          ? ' Your answer is kept: complete the check, then press Create link again. Anthropic will not be asked again.'
+          : '';
+      showError(errorMessage(err) + keptNote, offerKey);
     } finally {
       submit.disabled = false;
       bot?.reset();

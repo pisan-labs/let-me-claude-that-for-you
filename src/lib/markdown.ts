@@ -1,30 +1,86 @@
 /**
  * Answers are Markdown from a model, or, for own-key links, text the creator
- * sent: untrusted either way. Rendered with marked, then sanitised.
+ * sent: untrusted either way, and a free answer can repeat text the creator
+ * dictated in the question. Rendered with marked, then sanitised.
+ *
+ * Links are never clickable (PLAN.md, section 8, "Forged answers"): each
+ * anchor becomes plain text that shows its full address, so a link the
+ * creator chose cannot pass as one Claude recommends.
  */
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 
-let hooked = false;
+/**
+ * How a link reads in an answer: the address alone when the link's text is
+ * that address (a bare URL), else the text followed by the full address.
+ */
+export function linkText(text: string, href: string): string {
+  if (!href) return text;
+  const t = text.trim();
+  if (t === href || t === href.replace(/^(?:https?:\/\/|mailto:)/i, '')) return href;
+  return `${text} (${href})`;
+}
 
-function addLinkHook(): void {
-  if (hooked) return;
-  hooked = true;
-  DOMPurify.addHook('afterSanitizeAttributes', (node) => {
-    if (node.tagName === 'A') {
-      node.setAttribute('rel', 'noopener nofollow ugc');
-      node.setAttribute('target', '_blank');
-    }
-  });
+/**
+ * Deeper list or quote nesting than any real answer has. marked parses
+ * nesting recursively: 2,000 levels on one line overflow its stack, and some
+ * such lines take many seconds to fail (review round 1, RLM.2).
+ */
+export const MAX_NESTING = 32;
+
+/** One list or quote marker at the start of a line, with what follows it. */
+const MARKER = /[ \t]*(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+)/y;
+
+/** The most list and quote markers that open any one line: linear in the text. */
+export function nestingDepth(md: string): number {
+  let deepest = 0;
+  let lineStart = 0;
+  while (lineStart <= md.length) {
+    let end = md.indexOf('\n', lineStart);
+    if (end === -1) end = md.length;
+    let depth = 0;
+    MARKER.lastIndex = lineStart;
+    while (MARKER.lastIndex < end && MARKER.test(md)) depth += 1;
+    deepest = Math.max(deepest, depth);
+    lineStart = end + 1;
+  }
+  return deepest;
+}
+
+/**
+ * An allow-list, not a block-list (RLM.9): what marked makes for an answer,
+ * and nothing else. So no images (tracking pixels), forms, frames or styles,
+ * and no id or name that could shadow the page's own. Anchors are let in only
+ * to be turned into text below.
+ */
+export const ALLOWED_TAGS: readonly string[] = [
+  'p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+  'strong', 'em', 'b', 'i', 'del', 's', 'code', 'pre', 'blockquote',
+  'ul', 'ol', 'li', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'a',
+];
+const ALLOWED_ATTR: readonly string[] = ['href', 'start', 'align'];
+
+const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+/** The answer as escaped text, line breaks kept: no Markdown, no markup. */
+export function plainHtml(text: string): string {
+  return `<p>${text.replace(/[&<>"']/g, (c) => ESCAPES[c]).replace(/\n/g, '<br>')}</p>`;
 }
 
 export function renderMarkdown(md: string): string {
-  addLinkHook();
-  const html = marked.parse(md, { async: false, gfm: true }) as string;
-  return DOMPurify.sanitize(html, {
-    USE_PROFILES: { html: true },
-    // No images (tracking pixels), no forms, no frames, no inline styles.
-    FORBID_TAGS: ['img', 'style', 'form', 'input', 'button', 'iframe', 'video', 'audio', 'svg', 'math'],
-    FORBID_ATTR: ['style'],
-  });
+  if (nestingDepth(md) > MAX_NESTING) return plainHtml(md);
+  let html: string;
+  try {
+    html = marked.parse(md, { async: false, gfm: true }) as string;
+  } catch {
+    return plainHtml(md);
+  }
+  const clean = DOMPurify.sanitize(html, { ALLOWED_TAGS: [...ALLOWED_TAGS], ALLOWED_ATTR: [...ALLOWED_ATTR] });
+  // A template's content is inert: nothing in it loads or runs.
+  const box = document.createElement('template');
+  box.innerHTML = clean;
+  for (const a of [...box.content.querySelectorAll('a')]) {
+    a.replaceWith(document.createTextNode(linkText(a.textContent ?? '', a.getAttribute('href') ?? '')));
+  }
+  return box.innerHTML;
 }

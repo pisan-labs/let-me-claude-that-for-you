@@ -46,12 +46,18 @@ the button opens an empty chat, and you paste the question yourself.
 ```bash
 npm install
 cp .env.example .env      # LLM_PROVIDER=fake: a canned answer, no model call, no cost
+npm install -g netlify-cli # once: dev:full needs the Netlify CLI (not a devDependency)
 npm run dev:full          # netlify dev: the app, the function and emulated Blobs on :8888
 npm run check             # lint, typecheck, unit tests with coverage (85% minimum), build
 npm run e2e               # Playwright against the production build: flows, CSP, accessibility
 node scripts/make-og.mjs  # re-render public/og.png from scripts/og-card.html
 ```
 
+- **The Netlify CLI** is installed on its own, not as a devDependency: it adds
+  about 950 packages (300 MB) that CI, the tests and the build never use.
+  Under `netlify dev` the Turnstile site key is empty (`[context.dev.environment]`
+  in `netlify.toml`), so there is no robot check locally; Cloudflare refuses
+  the platform key on `localhost`.
 - **Records:** PLAN.md has the plan and the decisions, BRIEFING.md the scope,
   CHANGES.md the journal, DEPLOY.md the steps to go live, and HANDOFF.md the
   handoff to PManager for the move into the HintWise workflow.

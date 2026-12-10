@@ -4,16 +4,19 @@ import { el, part } from '../lib/dom';
 import { claudeUrl, desktopUrl } from '../lib/links';
 import { renderMarkdown } from '../lib/markdown';
 import { play, realClock, type Clock, type Playback } from '../lib/player';
+import { revealer, type Reveal } from '../lib/reveal';
 import { track } from '../lib/track';
 import { buildTimeline, type CursorTarget, type ReplayEvent } from '../lib/timeline';
 import type { PublicClip } from '../shared/clip';
 import { tipsFor } from '../shared/tips';
-import { CAPTIONS, secondsLabel } from '../shared/tones';
+import { CAPTIONS, secondsLabel, type Captions } from '../shared/tones';
 
 export interface ReplayDeps {
   api: Api;
   clock?: Clock;
   reducedMotion?: boolean;
+  /** Markdown to safe HTML; tests count the calls. */
+  render?: (md: string) => string;
 }
 
 const MODEL_LABELS: Record<string, string> = {
@@ -79,6 +82,19 @@ function scene(): HTMLElement {
   );
 }
 
+/**
+ * The tone's four step captions as a real ordered list. The captions carry
+ * their own numbering ("Step 1:", "One:"), so the markers are hidden; role
+ * "list" keeps the list for screen readers that drop it with list-style none.
+ */
+export function stepsList(captions: Captions): HTMLElement {
+  return el(
+    'ol',
+    { class: 'steps', role: 'list', 'aria-label': 'The steps', 'data-r': 'steps' },
+    ...[captions.step1, captions.step2, captions.step3, captions.step4].map((s) => el('li', {}, s)),
+  );
+}
+
 /** A ready email to report a link, naming its address; never the question. */
 export function reportHref(code: string): string {
   const subject = `Report a Let Me Claude That link: ${code}`;
@@ -115,6 +131,10 @@ export async function mountReplay(root: HTMLElement, code: string, deps: ReplayD
     { class: 'replay', 'aria-labelledby': 'replay-h' },
     el('h1', { id: 'replay-h', class: 'visually-hidden' }, 'Someone asked Claude for you'),
     el('p', { class: 'caption', 'aria-live': 'polite', 'data-r': 'caption' }),
+    // Reduced motion skips the replay, so the steps it would have played are listed (PLAN section 2).
+    deps.reducedMotion ? stepsList(captions) : null,
+    // An own-key answer is the creator's to word: say so before any of it plays (RLM.1).
+    clip.source === 'byok' ? el('p', { class: 'source byok-note', 'data-r': 'byok-note' }, sourceLine(clip)) : null,
     scene(),
     el('div', { class: 'controls', 'data-r': 'controls' }, el('button', { type: 'button', 'data-r': 'skip' }, 'Skip to the answer')),
     el(
@@ -168,6 +188,10 @@ export async function mountReplay(root: HTMLElement, code: string, deps: ReplayD
     send: part(view, 'send'),
   };
 
+  const render = deps.render ?? renderMarkdown;
+  let answerHtml: string | undefined;
+  let reveal: Reveal | null = null;
+
   const moveCursor = (target: CursorTarget) => {
     cursor.classList.toggle('hidden', target === 'hidden');
     if (target === 'hidden') return;
@@ -188,6 +212,7 @@ export async function mountReplay(root: HTMLElement, code: string, deps: ReplayD
     assistant.hidden = true;
     answer.replaceChildren();
     answer.classList.remove('thinking');
+    reveal = null;
     after.hidden = true;
     controls.hidden = false;
     moveCursor('hidden');
@@ -220,8 +245,14 @@ export async function mountReplay(root: HTMLElement, code: string, deps: ReplayD
         answer.textContent = '…';
         break;
       case 'answer':
-        answer.classList.remove('thinking');
-        answer.innerHTML = renderMarkdown(e.text); // sanitised in renderMarkdown
+        // Rendered once per page, then revealed by the share of the text each frame holds.
+        if (!reveal) {
+          answer.classList.remove('thinking');
+          answerHtml ??= render(clip.answer);
+          answer.innerHTML = answerHtml; // sanitised in renderMarkdown
+          reveal = revealer(answer);
+        }
+        reveal.show(e.text.length / clip.answer.length);
         break;
       case 'end': {
         const punch = captions.end(secondsLabel(e.elapsedMs));
