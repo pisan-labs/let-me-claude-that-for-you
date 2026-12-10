@@ -229,7 +229,9 @@ move to Supabase later changes one file.
 **Before the first deploy, each with the owner's yes** (as first planned; DEPLOY.md has the order that holds, and D4 reuses the platform's Turnstile widget instead of step 5):
 1. Rename `pisan-labs/let-me-claude-that-for-you` to
    `pisan-labs/letmeclaudethat`. HintWise wants the repository name to match
-   the slug, and GitHub redirects the old name.
+   the slug, and GitHub redirects the old name. **Dropped** (owner, 10 Dec:
+   "no need to rename repository, proceed as is"): the repository stays
+   `pisan-labs/let-me-claude-that-for-you`.
 2. The owner imports the repository in Netlify, with previews off.
 3. PManager runs "Attach custom domain" for `letmeclaudethat.hintwise.org`
    (owner-approval gate).

@@ -26,8 +26,9 @@ or carded. This file gives PManager what it needs to:
 - **Model:** `claude-haiku-5-5`, with thinking off, effort low, and at most 800
   tokens. This names the model the app calls, which the no-model-names rule
   allows.
-- **Option B.** The app lives in its own repository, `pisan-labs/let-me-claude-that-for-you`,
-  to be renamed `pisan-labs/letmeclaudethat`. It runs as a Netlify site with
+- **Option B.** The app lives in its own repository, `pisan-labs/let-me-claude-that-for-you`.
+  It was to be renamed `pisan-labs/letmeclaudethat`; the rename is dropped
+  (owner, 10 Dec: "no need to rename repository, proceed as is"). It runs as a Netlify site with
   one function (`netlify/functions/clips.mts`) and Netlify Blobs (store
   `clips`). There is no Supabase schema and no Render service.
 - **Address:** `https://letmeclaudethat.hintwise.org`.
@@ -125,8 +126,7 @@ decides.
    `cp .env.example .env && npm run dev:full`, which uses the fake provider
    and costs nothing. Manager also accepts the deviations in section 7 of this
    file, in `acceptance/first-release.md`.
-4. **Platform setup.** DEPLOY.md steps 1 to 7, in parallel with 2 and 3:
-   - the owner renames the repository;
+4. **Platform setup.** DEPLOY.md steps 2 to 7 (step 1, the rename, is dropped), in parallel with 2 and 3:
    - the caps item (T3);
    - PManager runs the ops SQL, `anon-setup` and `analytics-register`, each at
      the owner-approval gate;
@@ -162,7 +162,7 @@ the release item below is T3.
 # Let Me Claude That (`letmeclaudethat`)
 
 - Stage: code review (working session's pull request, build/letmeclaudethat). Started 2026-12-10.
-- What: a link that replays a question being asked of Claude and its real answer arriving; https://letmeclaudethat.hintwise.org, in its own repository pisan-labs/letmeclaudethat (option B; to be renamed from let-me-claude-that-for-you before the first deploy).
+- What: a link that replays a question being asked of Claude and its real answer arriving; https://letmeclaudethat.hintwise.org, in its own repository pisan-labs/let-me-claude-that-for-you (option B; the rename to letmeclaudethat is dropped, owner 10 Dec: "no need to rename repository, proceed as is").
 - Session: built by an owner-started working session outside the roles, a local Claude Code session in VS Code on the owner's Mac (MAC-30271119), id 40cfa49a-9ef2-4878-ab62-820936b21655; its transcript is not readable from the cloud.
 - Links: spec/PLAN.md, build/DECISIONS.md, the pull request from build/letmeclaudethat, DEPLOY.md in the app's repository.
 
@@ -172,7 +172,7 @@ the release item below is T3.
 - 2026-12-10, the owner, in the working session: "continue building the app. Resolve any decisions and let me know at the end what decisions were taken. polish it and get ready to deploy, but do not deploy it"
 
 ## Log
-<UTC time> Card created by PManager from the working session's HANDOFF.md (pisan-labs/letmeclaudethat, build/letmeclaudethat).
+<UTC time> Card created by PManager from the working session's HANDOFF.md (pisan-labs/let-me-claude-that-for-you, build/letmeclaudethat).
 ```
 
 ### Inbox item: the caps and one test link (T3)
@@ -190,7 +190,7 @@ Question: May Let Me Claude That spend on your Anthropic key through the gateway
 Options: 1. Yes: the app capped at $0.50 a day, $2 a week and $5 a month (UTC windows), Haiku only, max_tokens 1024, the shared visitors' daily cap equal to the app's ($0.50), and one test link after the first deploy (about $0.0003). 2. Other caps: name them. 3. The caps, but no test link until you say.
 Recommendation: 1. One answer costs at most about $0.0006, so $5 a month is at least 8,000 answers; when a cap is reached, creators are offered their own key. The live check needs one real call to prove the gateway path.
 If no answer: it waits; meanwhile the review, acceptance and the owner's other first-deploy steps continue.
-Evidence: deploy/letmeclaudethat-llm-app.sql and PLAN.md section 3 in pisan-labs/letmeclaudethat; kill switch: update platform.llm_apps set enabled = false where slug = 'letmeclaudethat';
+Evidence: deploy/letmeclaudethat-llm-app.sql and PLAN.md section 3 in pisan-labs/let-me-claude-that-for-you; kill switch: update platform.llm_apps set enabled = false where slug = 'letmeclaudethat';
 ```
 
 ### Inbox item: the owner's first-deploy steps (T3, actions only the owner can take)
@@ -204,17 +204,17 @@ tier: T3
 raised: <when filed>
 deadline:
 ---
-Question: Will you take the five owner steps for Let Me Claude That's first deploy? Steps 1 and 2 can be done now; steps 3 to 5 after PManager has merged the pull request.
+Question: Will you take the four owner steps for Let Me Claude That's first deploy? Step 2 can be done now; steps 3 to 5 after PManager has merged the pull request.
 Options: 1. Yes, in this order:
-  1. GitHub, pisan-labs/let-me-claude-that-for-you, Settings, General: rename it to letmeclaudethat.
+  1. (Dropped: the repository keeps its name, owner 10 Dec: "no need to rename repository, proceed as is".)
   2. Run `KEY=$(openssl rand -base64 32); printf %s "$KEY" | shasum -a 256`. Send PManager only the hash; keep the key for step 4. Also in Cloudflare, Turnstile, check that the widget with site key 0x4AAAAAAF7YqIR2_9E_hu1x allows hintwise.org (or add letmeclaudethat.hintwise.org), and copy its secret.
-  3. Netlify, Add new project, Import an existing project, pisan-labs/letmeclaudethat, site name letmeclaudethat. Before the first build, add the variables LLM_PROVIDER=gateway, HINTWISE_APP_KEY=<the key> and TURNSTILE_SECRET=<the secret>, the last two marked secret with Functions scope where the plan allows. Then deploy.
+  3. Netlify, Add new project, Import an existing project, pisan-labs/let-me-claude-that-for-you, site name letmeclaudethat. Before the first build, add the variables LLM_PROVIDER=gateway, HINTWISE_APP_KEY=<the key> and TURNSTILE_SECRET=<the secret>, the last two marked secret with Functions scope where the plan allows. Then deploy.
   4. Site configuration, Build and deploy, Branches and deploy contexts: turn off deploy previews and branch deploys.
   5. Tell PManager it is done, so it can attach the domain.
 2. Not now.
 Recommendation: 1. The Netlify import needs your login, and the key and the Turnstile secret must never pass through a session.
 If no answer: it waits; meanwhile the review and acceptance continue.
-Evidence: DEPLOY.md in pisan-labs/letmeclaudethat.
+Evidence: DEPLOY.md in pisan-labs/let-me-claude-that-for-you.
 ```
 
 ### The release item, once the review is done
@@ -235,7 +235,7 @@ Ruling: none.
 ### Keeper's row for `registry/apps.md` (apps in their own repositories)
 
 ```markdown
-| letmeclaudethat | https://letmeclaudethat.hintwise.org | pisan-labs/letmeclaudethat (public) | Netlify with one function and Blobs; a merge to main deploys | none: anonymous creators behind Turnstile; free answers through the gateway's anonymous app-key mode (anon-setup), own-key answers in the browser | yes: GitHub Actions, lint, typecheck, unit tests with coverage, build, Playwright | Netlify Blobs store `clips`: per link the question, answer, tone, source, model, time and the delete token's sha256; no backup | <date> |
+| letmeclaudethat | https://letmeclaudethat.hintwise.org | pisan-labs/let-me-claude-that-for-you (public) | Netlify with one function and Blobs; a merge to main deploys | none: anonymous creators behind Turnstile; free answers through the gateway's anonymous app-key mode (anon-setup), own-key answers in the browser | yes: GitHub Actions, lint, typecheck, unit tests with coverage, build, Playwright | Netlify Blobs store `clips`: per link the question, answer, tone, source, model, time and the delete token's sha256; no backup | <date> |
 ```
 
 ## 7. Deviations, for Manager to accept
@@ -303,7 +303,7 @@ From PLAN.md, changed during the build:
 
 | # | Item | State |
 |---|---|---|
-| 1 | Slug, repository name and host match | Not yet: the owner renames the repository (DEPLOY.md step 1) |
+| 1 | Slug, repository name and host match | Slug and host match; the repository name does not, by the owner's choice (10 Dec: "no need to rename repository, proceed as is"; DEPLOY.md step 1 dropped) |
 | 2 | Sign-in from the template | Does not apply (DEV-1) |
 | 3 | Label on the sign-in allow-list | Does not apply (DEV-1) |
 | 4 | Migration, `llm_apps` row, caps, 429 in plain words | No migration; the row and caps are the ops SQL, pending the owner. Each 429 scope is shown in plain words, with the reset time in local time and the own-key offer |

@@ -7,7 +7,8 @@ an app in its own repository (option B). HANDOFF.md puts them in the
 HintWise pipeline.
 
 Target: `https://letmeclaudethat.hintwise.org`, a Netlify site built from
-this repository's `main`, with no Render service. Once the site exists, every
+the `main` branch of this repository, `pisan-labs/let-me-claude-that-for-you`,
+with no Render service. Once the site exists, every
 merge to `main` deploys.
 
 ## Before the first deploy
@@ -17,20 +18,20 @@ the owner-approval gate in GitHub.
 
 | # | Step | Who | Why |
 |---|---|---|---|
-| 1 | Rename `pisan-labs/let-me-claude-that-for-you` to `pisan-labs/letmeclaudethat`. Then run `git remote set-url origin git@github.com:pisan-labs/letmeclaudethat.git` in each clone | Owner (GitHub, Settings, General) | HintWise rule: the repository name is the slug, renamed before the first deploy. GitHub redirects the old name, and open pull requests survive |
+| 1 | Dropped: the repository keeps its name, `pisan-labs/let-me-claude-that-for-you` (owner, 10 Dec: "no need to rename repository, proceed as is"). The number is kept so later step numbers stay as cited | None | The rename to the slug was planned for the HintWise rule; the owner waived it |
 | 2 | Confirm or change the caps in `deploy/letmeclaudethat-llm-app.sql` ($0.50 a day, $2 a week, $5 a month) | Owner's yes (T3) | The owner decides the numbers (new-app guide, section 7, Spending limits) |
 | 3 | Copy that file to claude-built-apps `platform/supabase/ops/` and run it with Supabase admin `sql` | PManager, owner's approval in GitHub | Registers the app with the gateway: Haiku only, `max_tokens` 1024, the caps |
 | 4 | Make the app key: `openssl rand -base64 32`. Keep it for step 9. Send PManager only its sha256: `printf %s "$KEY" \| shasum -a 256` | Owner | The function proves itself to the gateway with it; the gateway stores only the hash, which appears in a public log, so the key must be random |
 | 5 | `anon-setup letmeclaudethat --key-sha256=<hash from step 4>` | PManager, owner's approval in GitHub | Lets the function call the gateway for visitors who are not signed in. `anon-off letmeclaudethat` undoes it |
 | 6 | `analytics-register letmeclaudethat https://letmeclaudethat.hintwise.org` | PManager, owner's approval in GitHub | Counts visits, cookieless |
-| 7 | In Cloudflare Turnstile, check that the widget whose site key is `0x4AAAAAAF7YqIR2_9E_hu1x` allows `hintwise.org` (which I believe covers its subdomains; I have not checked this widget), or add `letmeclaudethat.hintwise.org`. Copy the widget's secret for step 9 | Owner | The page uses that public site key (netlify.toml); the function verifies tokens with the secret |
+| 7 | In Cloudflare Turnstile, check that the widget whose site key is `0x4AAAAAAF7YqIR2_9E_hu1x` allows `hintwise.org` (which I believe covers its subdomains; I have not checked this widget), or add `letmeclaudethat.hintwise.org`. Copy the widget's secret for step 9 | Owner | The page uses that public site key (netlify.toml); the function verifies tokens with the secret, and accepts only tokens solved on `letmeclaudethat.hintwise.org` for the action `create-link` |
 
 ## The first deploy
 
 | # | Step | Who | Why |
 |---|---|---|---|
 | 8 | Merge the pull request, after Reviewer's APPROVE and the release criteria | PManager | There is no Netlify site yet, so the merge deploys nothing |
-| 9 | Import the repository in Netlify as a new site named `letmeclaudethat`. On the import screen, before the first build, add the environment variables: `LLM_PROVIDER=gateway`, `HINTWISE_APP_KEY` (step 4) and `TURNSTILE_SECRET` (step 7). Mark the last two secret and scope them to Functions where the plan allows. If the screen does not offer variables, add them right after the import and trigger one deploy | Owner (needs the owner's Netlify login) | The import's build is the first production deploy, and the app's deploy of the day |
+| 9 | Import the repository `pisan-labs/let-me-claude-that-for-you` in Netlify as a new site named `letmeclaudethat`. On the import screen, before the first build, add the environment variables: `LLM_PROVIDER=gateway`, `HINTWISE_APP_KEY` (step 4) and `TURNSTILE_SECRET` (step 7). Mark the last two secret and scope them to Functions where the plan allows. If the screen does not offer variables, add them right after the import and trigger one deploy | Owner (needs the owner's Netlify login) | The import's build is the first production deploy, and the app's deploy of the day |
 | 10 | Turn off deploy previews and branch deploys (Site configuration, Build and deploy, Branches and deploy contexts) | Owner | Every build costs credits; docs-only commits can say `[skip netlify]` |
 | 11 | "Attach custom domain" for `letmeclaudethat.hintwise.org` on the site | PManager, owner's approval in GitHub | The address: a DNS-only CNAME and the certificate |
 
@@ -76,4 +77,4 @@ Run these in order. Steps 1 to 4 cost nothing.
   Own-key links keep working either way.
 - **Bad release:** in Netlify, Deploys, publish the previous deploy.
 - **Remove a link someone reported:** `netlify blobs:delete clips <code>` with the site linked, or in the Netlify UI, Blobs, store `clips`.
-- **The bot check fails for everyone (Turnstile error 110200):** the widget does not allow the hostname (step 7).
+- **The bot check fails for everyone (Turnstile error 110200):** the widget does not allow the hostname (step 7). If the widget works but every link gets 403 `bot-check`, the token's hostname or action is not `letmeclaudethat.hintwise.org` and `create-link` (`netlify/functions/lib/turnstile.ts`).
