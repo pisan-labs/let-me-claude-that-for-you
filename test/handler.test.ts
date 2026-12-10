@@ -245,7 +245,8 @@ describe('GET and DELETE /api/clips/<code>', () => {
     await handle(post({ question: 'q?' }), undefined, d);
     const res = await handle(new Request('http://x/api/clips/Code0000'), 'Code0000', d);
     expect(res.status).toBe(200);
-    expect(res.headers.get('cache-control')).toBe('public, max-age=60');
+    // Not cached anywhere, so a deleted link stops working at once (RLM.6).
+    expect(res.headers.get('cache-control')).toBe('no-store');
     const body = await res.json();
     expect(body).not.toHaveProperty('deleteHash');
     expect(body).not.toHaveProperty('v');
@@ -274,6 +275,9 @@ describe('GET and DELETE /api/clips/<code>', () => {
     expect((await del('wrong')).status).toBe(403);
     expect((await del('secret-token')).status).toBe(204);
     expect(d.store.clips.size).toBe(0);
+    const gone = await handle(new Request('http://x/api/clips/Code0000'), 'Code0000', d);
+    expect(gone.status).toBe(404);
+    expect(gone.headers.get('cache-control')).toBe('no-store');
     expect((await del('secret-token')).status).toBe(404);
   });
 

@@ -181,7 +181,8 @@ async function create(req: Request, deps: Deps): Promise<Response> {
 async function read(code: string, deps: Deps): Promise<Response> {
   const clip = await deps.store.get(code);
   if (!clip) return fail(404, 'not-found', 'No such link. It may have been deleted.');
-  return json(200, toPublic(clip), { 'cache-control': 'public, max-age=60' });
+  // no-store: views are one Blobs read, and a deleted link must stop working at once (RLM.6).
+  return json(200, toPublic(clip));
 }
 
 async function remove(req: Request, code: string, deps: Deps): Promise<Response> {
