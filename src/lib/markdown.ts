@@ -21,8 +21,47 @@ export function linkText(text: string, href: string): string {
   return `${text} (${href})`;
 }
 
+/**
+ * Deeper list or quote nesting than any real answer has. marked parses
+ * nesting recursively: 2,000 levels on one line overflow its stack, and some
+ * such lines take many seconds to fail (review round 1, RLM.2).
+ */
+export const MAX_NESTING = 32;
+
+/** One list or quote marker at the start of a line, with what follows it. */
+const MARKER = /[ \t]*(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+)/y;
+
+/** The most list and quote markers that open any one line: linear in the text. */
+export function nestingDepth(md: string): number {
+  let deepest = 0;
+  let lineStart = 0;
+  while (lineStart <= md.length) {
+    let end = md.indexOf('\n', lineStart);
+    if (end === -1) end = md.length;
+    let depth = 0;
+    MARKER.lastIndex = lineStart;
+    while (MARKER.lastIndex < end && MARKER.test(md)) depth += 1;
+    deepest = Math.max(deepest, depth);
+    lineStart = end + 1;
+  }
+  return deepest;
+}
+
+const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+/** The answer as escaped text, line breaks kept: no Markdown, no markup. */
+export function plainHtml(text: string): string {
+  return `<p>${text.replace(/[&<>"']/g, (c) => ESCAPES[c]).replace(/\n/g, '<br>')}</p>`;
+}
+
 export function renderMarkdown(md: string): string {
-  const html = marked.parse(md, { async: false, gfm: true }) as string;
+  if (nestingDepth(md) > MAX_NESTING) return plainHtml(md);
+  let html: string;
+  try {
+    html = marked.parse(md, { async: false, gfm: true }) as string;
+  } catch {
+    return plainHtml(md);
+  }
   const clean = DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true },
     // No images (tracking pixels), no forms, no frames, no inline styles.

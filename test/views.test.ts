@@ -383,6 +383,32 @@ describe('replay view', () => {
     expect($(root, 'answer').textContent).toContain('boiling');
   });
 
+  it('renders the answer once per page, not once per frame (RLM.2)', async () => {
+    const render = vi.fn((md: string) => `<p>${md}</p>`);
+    const long = { ...clip, answer: Array.from({ length: 400 }, (_, i) => `word${i}`).join(' ') };
+    const { clock, advance } = manualClock();
+    await mountReplay(root, 'Ab3dE5gH', { api: fakeApi({ getClip: vi.fn(async () => long) }), clock, render });
+    advance(4_000 + 1_300 + 2_000);
+    const midway = $(root, 'answer').textContent ?? '';
+    expect(midway.length).toBeGreaterThan(0);
+    expect(midway.length).toBeLessThan(long.answer.length);
+    expect(long.answer.startsWith(midway)).toBe(true);
+    advance(30_000);
+    expect($(root, 'answer').textContent).toBe(long.answer);
+    expect(render).toHaveBeenCalledTimes(1);
+    $(root, 'replay').click();
+    advance(30_000);
+    expect(render).toHaveBeenCalledTimes(1);
+  });
+
+  it('with reduced motion, a deeply nested answer still shows, with the buttons (RLM.2)', async () => {
+    const { clock } = manualClock();
+    const deep = { ...clip, source: 'byok' as const, answer: '- '.repeat(2000) + 'deep' };
+    await mountReplay(root, 'Ab3dE5gH', { api: fakeApi({ getClip: vi.fn(async () => deep) }), clock, reducedMotion: true });
+    expect($(root, 'after').hidden).toBe(false);
+    expect($(root, 'answer').textContent).toContain('deep');
+  });
+
   it('uses the tone’s captions', async () => {
     const { clock } = manualClock();
     const api = fakeApi({ getClip: vi.fn(async () => ({ ...clip, tone: 'kind' as const })) });

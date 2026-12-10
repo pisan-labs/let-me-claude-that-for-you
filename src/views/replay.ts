@@ -4,6 +4,7 @@ import { el, part } from '../lib/dom';
 import { claudeUrl, desktopUrl } from '../lib/links';
 import { renderMarkdown } from '../lib/markdown';
 import { play, realClock, type Clock, type Playback } from '../lib/player';
+import { revealer, type Reveal } from '../lib/reveal';
 import { track } from '../lib/track';
 import { buildTimeline, type CursorTarget, type ReplayEvent } from '../lib/timeline';
 import type { PublicClip } from '../shared/clip';
@@ -14,6 +15,8 @@ export interface ReplayDeps {
   api: Api;
   clock?: Clock;
   reducedMotion?: boolean;
+  /** Markdown to safe HTML; tests count the calls. */
+  render?: (md: string) => string;
 }
 
 const MODEL_LABELS: Record<string, string> = {
@@ -170,6 +173,10 @@ export async function mountReplay(root: HTMLElement, code: string, deps: ReplayD
     send: part(view, 'send'),
   };
 
+  const render = deps.render ?? renderMarkdown;
+  let answerHtml: string | undefined;
+  let reveal: Reveal | null = null;
+
   const moveCursor = (target: CursorTarget) => {
     cursor.classList.toggle('hidden', target === 'hidden');
     if (target === 'hidden') return;
@@ -190,6 +197,7 @@ export async function mountReplay(root: HTMLElement, code: string, deps: ReplayD
     assistant.hidden = true;
     answer.replaceChildren();
     answer.classList.remove('thinking');
+    reveal = null;
     after.hidden = true;
     controls.hidden = false;
     moveCursor('hidden');
@@ -222,8 +230,14 @@ export async function mountReplay(root: HTMLElement, code: string, deps: ReplayD
         answer.textContent = '…';
         break;
       case 'answer':
-        answer.classList.remove('thinking');
-        answer.innerHTML = renderMarkdown(e.text); // sanitised in renderMarkdown
+        // Rendered once per page, then revealed by the share of the text each frame holds.
+        if (!reveal) {
+          answer.classList.remove('thinking');
+          answerHtml ??= render(clip.answer);
+          answer.innerHTML = answerHtml; // sanitised in renderMarkdown
+          reveal = revealer(answer);
+        }
+        reveal.show(e.text.length / clip.answer.length);
         break;
       case 'end': {
         const punch = captions.end(secondsLabel(e.elapsedMs));

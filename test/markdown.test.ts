@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
-import { renderMarkdown } from '../src/lib/markdown';
+import { describe, expect, it, vi } from 'vitest';
+import { marked } from 'marked';
+import { MAX_NESTING, nestingDepth, renderMarkdown } from '../src/lib/markdown';
 
 describe('renderMarkdown', () => {
   it('renders lists, emphasis and code', () => {
@@ -62,5 +63,51 @@ describe('renderMarkdown', () => {
     const box = document.createElement('div');
     box.innerHTML = html;
     expect(box.querySelector('a, b')).toBeNull();
+  });
+
+  it('falls back to plain text when an answer nests too deep to parse (RLM.2)', () => {
+    for (const deep of ['- '.repeat(2000) + 'x', '> - '.repeat(2000) + 'x']) {
+      const html = renderMarkdown(deep);
+      const box = document.createElement('div');
+      box.innerHTML = html;
+      expect(box.textContent).toContain('x');
+      expect(box.querySelector('ul, blockquote')).toBeNull();
+    }
+    // The nearest case that parsed before still renders as Markdown.
+    expect(renderMarkdown('- '.repeat(MAX_NESTING) + 'x')).toContain('<ul>');
+    expect(renderMarkdown('- '.repeat(MAX_NESTING + 1) + 'x')).not.toContain('<ul>');
+    expect(renderMarkdown('<b>&</b> [a](https://e.example)\nline')).toContain('<b>&amp;</b>');
+  });
+
+  it('escapes the plain-text fallback', () => {
+    const html = renderMarkdown('- '.repeat(2000) + '<img src=x onerror=alert(1)> & [a](https://e.example)\nnext');
+    expect(html).not.toMatch(/<img|<a[\s>]/i);
+    expect(html).toContain('&lt;img');
+    expect(html).toContain('<br>');
+  });
+
+  it('measures nesting per line, for lists, numbers and quotes, in linear time', () => {
+    expect(nestingDepth('plain\n- one\n  - two')).toBe(1);
+    expect(nestingDepth('- 1. > - x')).toBe(4);
+    expect(nestingDepth('>>>> x')).toBe(4);
+    expect(nestingDepth('-x\n1.x\n')).toBe(0);
+    const small = '> - '.repeat(1000);
+    const big = '> - '.repeat(2000);
+    const t0 = performance.now();
+    expect(nestingDepth(small)).toBe(2000);
+    const t1 = performance.now();
+    expect(nestingDepth(big)).toBe(4000);
+    const t2 = performance.now();
+    // Linear: twice the input costs about twice as much, far from four times.
+    expect(t2 - t1).toBeLessThan(Math.max(20, (t1 - t0) * 3.5));
+  });
+
+  it('falls back to plain text if the parser throws on anything else', () => {
+    const spy = vi.spyOn(marked, 'parse').mockImplementationOnce(() => {
+      throw new RangeError('Maximum call stack size exceeded');
+    });
+    expect(renderMarkdown('**a**')).toBe('<p>**a**</p>');
+    spy.mockRestore();
+    expect(renderMarkdown('**a**')).toContain('<strong>a</strong>');
   });
 });
