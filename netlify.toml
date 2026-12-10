@@ -1,0 +1,49 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+  # Public by design: the HintWise platform's Turnstile widget
+  # (claude-built-apps platform/supabase.json). Its secret goes in the site's
+  # environment as TURNSTILE_SECRET (DEPLOY.md).
+  VITE_TURNSTILE_SITE_KEY = "0x4AAAAAAF7YqIR2_9E_hu1x"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# `netlify dev` runs Vite and the functions together, with Netlify Blobs
+# emulated locally. LLM_PROVIDER=fake comes from .env for local work.
+[dev]
+  command = "npm run dev"
+  targetPort = 5173
+  framework = "#custom"
+
+# Replay pages are client-rendered: /c/<code> serves the app shell.
+[[redirects]]
+  from = "/c/*"
+  to = "/index.html"
+  status = 200
+
+# The full Content-Security-Policy is a <meta> tag in the built page (csp.ts);
+# frame-ancestors only works as a header.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "frame-ancestors 'none'"
+    Referrer-Policy = "strict-origin"
+    X-Content-Type-Options = "nosniff"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    Strict-Transport-Security = "max-age=31536000"
+
+# Links are people's questions: keep them out of search engines.
+[[headers]]
+  for = "/c/*"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

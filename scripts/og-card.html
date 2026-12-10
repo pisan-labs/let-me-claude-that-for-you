@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>og card</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; width: 1200px; height: 630px; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #f6f5f2; color: #1c1b1a; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 48px; padding: 72px; }
+      h1 { font-size: 76px; line-height: 1.02; margin: 0 0 24px; letter-spacing: -1.5px; }
+      p { font-size: 30px; line-height: 1.35; color: #5d5a55; margin: 0; }
+      .by { margin-top: 36px; font-size: 22px; color: #312e81; font-weight: 700; }
+      .win { background: #fff; border: 2px solid #d9d5cd; border-radius: 22px; box-shadow: 0 10px 40px rgb(0 0 0 / 8%); overflow: hidden; }
+      .bar { display: flex; gap: 10px; align-items: center; padding: 14px 18px; background: #f0eee9; border-bottom: 2px solid #d9d5cd; }
+      .bar i { width: 13px; height: 13px; border-radius: 50%; background: #d9d5cd; }
+      .addr { margin-left: 8px; flex: 1; padding: 6px 16px; border-radius: 99px; background: #fff; border: 2px solid #d9d5cd; font-size: 20px; color: #5d5a55; }
+      .chat { padding: 26px; display: flex; flex-direction: column; gap: 18px; }
+      .q { align-self: flex-end; background: #e8e6f6; padding: 14px 20px; border-radius: 22px 22px 6px 22px; font-size: 24px; max-width: 90%; }
+      .who { font-size: 17px; font-weight: 700; color: #5d5a55; }
+      .a { font-size: 22px; line-height: 1.45; }
+      .a b { font-weight: 700; }
+      .cursor { position: relative; left: 230px; top: -6px; width: 34px; }
+    </style>
+  </head>
+  <body>
+    <div>
+      <h1>Let Me Claude That</h1>
+      <p>Someone thinks Claude can answer your question. Watch it happen, answer included.</p>
+      <div class="by">letmeclaudethat.hintwise.org</div>
+    </div>
+    <div class="win">
+      <div class="bar"><i></i><i></i><i></i><span class="addr">claude.ai</span></div>
+      <div class="chat">
+        <div class="q">How do I take a screenshot on a Mac?</div>
+        <div>
+          <div class="who">Claude</div>
+          <div class="a">Press <b>Shift + Command + 3</b> for the whole screen, or <b>Shift + Command + 4</b> to drag over the part you want.</div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

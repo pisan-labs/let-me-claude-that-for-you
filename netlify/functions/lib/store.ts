@@ -1,0 +1,61 @@
+/**
+ * Where links are kept (PLAN.md, section 4). Netlify Blobs today; a move to
+ * Supabase would replace BlobsStore and nothing else.
+ */
+import { isCode, isTone, type StoredClip } from '../../../src/shared/clip';
+
+export interface ClipStore {
+  get(code: string): Promise<StoredClip | null>;
+  put(code: string, clip: StoredClip): Promise<void>;
+  delete(code: string): Promise<void>;
+}
+
+export function isStoredClip(x: unknown): x is StoredClip {
+  if (!x || typeof x !== 'object') return false;
+  const c = x as Record<string, unknown>;
+  return (
+    c.v === 1 &&
+    isCode(c.code) &&
+    typeof c.question === 'string' &&
+    typeof c.answer === 'string' &&
+    isTone(c.tone) &&
+    (c.source === 'hintwise' || c.source === 'byok') &&
+    typeof c.model === 'string' &&
+    typeof c.createdAt === 'string' &&
+    typeof c.deleteHash === 'string'
+  );
+}
+
+export class MemoryStore implements ClipStore {
+  readonly clips = new Map<string, StoredClip>();
+  async get(code: string) {
+    return this.clips.get(code) ?? null;
+  }
+  async put(code: string, clip: StoredClip) {
+    this.clips.set(code, clip);
+  }
+  async delete(code: string) {
+    this.clips.delete(code);
+  }
+}
+
+/** The part of a Netlify Blobs store this app uses. */
+export interface BlobsLike {
+  get(key: string, options: { type: 'json' }): Promise<unknown>;
+  setJSON(key: string, value: unknown): Promise<unknown>;
+  delete(key: string): Promise<unknown>;
+}
+
+export class BlobsStore implements ClipStore {
+  constructor(private readonly blobs: BlobsLike) {}
+  async get(code: string) {
+    const value = await this.blobs.get(code, { type: 'json' });
+    return isStoredClip(value) ? value : null;
+  }
+  async put(code: string, clip: StoredClip) {
+    await this.blobs.setJSON(code, clip);
+  }
+  async delete(code: string) {
+    await this.blobs.delete(code);
+  }
+}
