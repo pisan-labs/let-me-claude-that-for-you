@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { APP_SLUG, gatewayProvider, GATEWAY_URL, PUBLIC_ANON_KEY } from '../netlify/functions/lib/gateway';
 import { providerFromEnv } from '../netlify/functions/lib/provider';
-import { botCheckFromEnv, noBotCheck, SITEVERIFY_URL, turnstileCheck } from '../netlify/functions/lib/turnstile';
+import { botCheckFromEnv, noBotCheck, SITE_HOST, SITEVERIFY_URL, TURNSTILE_ACTION, turnstileCheck } from '../netlify/functions/lib/turnstile';
 
 const APP_KEY = 'k'.repeat(44);
 
@@ -95,7 +95,7 @@ describe('gateway provider', () => {
 
 describe('turnstile', () => {
   it('verifies the token with the secret and the visitor\'s address', async () => {
-    const fetchFn = vi.fn<typeof fetch>(async () => reply(200, { success: true }));
+    const fetchFn = vi.fn<typeof fetch>(async () => reply(200, { success: true, action: 'create-link', hostname: SITE_HOST }));
     const check = turnstileCheck('sec', fetchFn);
     expect(await check('tok', '203.0.113.9')).toBe(true);
     const [url, init] = fetchFn.mock.calls[0];
@@ -104,6 +104,33 @@ describe('turnstile', () => {
     expect(form.get('secret')).toBe('sec');
     expect(form.get('response')).toBe('tok');
     expect(form.get('remoteip')).toBe('203.0.113.9');
+  });
+
+  it('accepts only a token solved for this action on this site (RLM.3)', async () => {
+    const answer = (body: Record<string, unknown>) => turnstileCheck('sec', vi.fn<typeof fetch>(async () => reply(200, { success: true, ...body })));
+    expect(TURNSTILE_ACTION).toBe('create-link');
+    expect(SITE_HOST).toBe('letmeclaudethat.hintwise.org');
+    expect(await answer({ action: 'create-link', hostname: 'letmeclaudethat.hintwise.org' })('tok')).toBe(true);
+    expect(await answer({ action: 'create-link', hostname: 'LetMeClaudeThat.HintWise.org' })('tok')).toBe(true);
+    // A sign-in token from the same widget, on this host or another HintWise host.
+    expect(await answer({ action: 'sign-in', hostname: 'letmeclaudethat.hintwise.org' })('tok')).toBe(false);
+    expect(await answer({ action: 'create-link', hostname: 'auth.hintwise.org' })('tok')).toBe(false);
+    expect(await answer({ action: 'create-link', hostname: 'letmeclaudethat.hintwise.org.evil.example' })('tok')).toBe(false);
+    expect(await answer({ action: 'create-link', hostname: 'localhost' })('tok')).toBe(false);
+    expect(await answer({ action: 'create-link' })('tok')).toBe(false);
+    expect(await answer({ hostname: 'letmeclaudethat.hintwise.org' })('tok')).toBe(false);
+  });
+
+  it('checks host and action on the real site, not with the fake provider', async () => {
+    const solvedLocally = vi.fn<typeof fetch>(async () => reply(200, { success: true, action: '', hostname: 'example.com' }));
+    vi.stubGlobal('fetch', solvedLocally);
+    try {
+      expect(await botCheckFromEnv({ TURNSTILE_SECRET: 's', LLM_PROVIDER: 'fake' })!('tok')).toBe(true);
+      expect(await botCheckFromEnv({ TURNSTILE_SECRET: 's', LLM_PROVIDER: 'gateway' })!('tok')).toBe(false);
+      expect(await botCheckFromEnv({ TURNSTILE_SECRET: 's' })!('tok')).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('fails closed', async () => {

@@ -27,3 +27,5 @@
 2026-12-10 [fix] RLM.2: deep list/quote nesting falls back to plain text, a throwing replay event no longer stops Skip, and the answer is parsed once per page, not per frame.
 
 2026-12-10 [fix] RLM.9: the answer sanitiser is an allow-list of tags and attributes (no id, name, textarea, select); the byok.ts comment no longer says keys are shared between apps.
+
+2026-12-10 [fix] RLM.3: the bot check accepts only tokens solved on letmeclaudethat.hintwise.org for the action create-link (not checked with the fake provider).
