@@ -9,6 +9,13 @@
   # environment as TURNSTILE_SECRET (DEPLOY.md).
   VITE_TURNSTILE_SITE_KEY = "0x4AAAAAAF7YqIR2_9E_hu1x"
 
+# `netlify dev` only: Cloudflare refuses the platform key on localhost (error
+# 110200), so no widget locally. With LLM_PROVIDER=fake and no TURNSTILE_SECRET
+# the function makes no bot check either. Production, deploy previews and
+# branch deploys keep the key above.
+[context.dev.environment]
+  VITE_TURNSTILE_SITE_KEY = ""
+
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"

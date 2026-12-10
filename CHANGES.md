@@ -41,3 +41,5 @@
 2026-12-10 [fix] RLM.8: an own-key answer is kept in the page when saving its link fails, and reused for the same question, so Anthropic is not asked (and paid) twice.
 
 2026-12-10 [doc] DEPLOY.md step 1 (rename) dropped: owner, 10 Dec, "no need to rename repository, proceed as is"; later steps, HANDOFF and PLAN name pisan-labs/let-me-claude-that-for-you.
+
+2026-12-10 [fix] Acceptance F1: `netlify dev` gets an empty Turnstile site key ([context.dev.environment]), so a link can be made on localhost with the fake provider; production keeps the platform key. README says to install the Netlify CLI on its own.
