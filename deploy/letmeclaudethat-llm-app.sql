@@ -1,7 +1,7 @@
 -- Register Let Me Claude That (https://letmeclaudethat.hintwise.org) with the
 -- HintWise LLM gateway, with its own strict limits.
 --
--- Run by Plabs with the claude-built-apps Supabase admin workflow (`sql` with
+-- Run by PManager with the claude-built-apps Supabase admin workflow (`sql` with
 -- this file, copied to platform/supabase/ops/), ONLY after the owner's yes to
 -- the numbers below. Pattern: platform/supabase/ops/photo2pgn-llm-caps.sql.
 --

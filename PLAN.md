@@ -197,7 +197,7 @@ comes with the Netlify site.
 |---|---|---|
 | Fit | One write and many reads by code: key-value | HintWise's data rules assume signed-in owners of rows: `user_id not null`, row level security, nothing granted to anonymous visitors |
 | Anonymous creators and readers | The function reads and writes; nobody else can | Needs security-definer functions that anonymous visitors may call, guarded by a secret (delivery-canary's pattern), since apps never get the service-role key |
-| Setup | None; `netlify dev` emulates it locally | Each migration is applied by Plabs after the owner approves it in GitHub, and must pass `check-schema` |
+| Setup | None; `netlify dev` emulates it locally | Each migration is applied by PManager after the owner approves it in GitHub, and must pass `check-schema` |
 | Backups, queries | No backups (PasteMD has the same gap); scripts to list | The shared project's backups; SQL |
 | Precedent | PasteMD, photo2pgn's queue | Most HintWise apps |
 
@@ -226,15 +226,15 @@ move to Supabase later changes one file.
   - Conventional Commits;
   - a user README that says what is stored.
 
-**Before the first deploy, each with the owner's yes:**
+**Before the first deploy, each with the owner's yes** (as first planned; DEPLOY.md has the order that holds, and D4 reuses the platform's Turnstile widget instead of step 5):
 1. Rename `pisan-labs/let-me-claude-that-for-you` to
    `pisan-labs/letmeclaudethat`. HintWise wants the repository name to match
    the slug, and GitHub redirects the old name.
 2. The owner imports the repository in Netlify, with previews off.
-3. Plabs runs "Attach custom domain" for `letmeclaudethat.hintwise.org`
+3. PManager runs "Attach custom domain" for `letmeclaudethat.hintwise.org`
    (owner-approval gate).
-4. Plabs registers the app with the gateway: an ops SQL file sets Haiku only,
-   `max_tokens` 1024 and the owner's caps. Plabs then runs `anon-setup` with
+4. PManager registers the app with the gateway: an ops SQL file sets Haiku only,
+   `max_tokens` 1024 and the owner's caps. PManager then runs `anon-setup` with
    the sha256 of `HINTWISE_APP_KEY`, and `analytics-register`.
 5. The owner creates a Turnstile widget in Cloudflare. Its site key is public;
    its secret goes into Netlify as `TURNSTILE_SECRET`.
@@ -341,10 +341,10 @@ the build, with the reason and how to undo each:
 | # | Decision | Why | To undo |
 |---|---|---|---|
 | D1 | The owner's key is used through the HintWise LLM gateway, in anonymous-visitor mode with an app key. No Anthropic key is in the app | The gateway already enforces caps, the model allow-list, `max_tokens`, usage emails and a kill switch. It keeps HintWise's rules, and moving into the workflow later needs no change | Write a direct-key provider in `netlify/functions/lib/provider.ts` |
-| D2 | Links live in Netlify Blobs, behind a `ClipStore` interface | One write and many anonymous reads by code is key-value work. Supabase's row rules assume signed-in owners, and each migration needs Plabs and an approval | Replace `BlobsStore` in `netlify/functions/lib/store.ts` |
+| D2 | Links live in Netlify Blobs, behind a `ClipStore` interface | One write and many anonymous reads by code is key-value work. Supabase's row rules assume signed-in owners, and each migration needs PManager and an approval | Replace `BlobsStore` in `netlify/functions/lib/store.ts` |
 | D3 | Anyone may make a link, behind a Turnstile check. No sign-in | Sign-in would kill the joke, and the app caps bound the spend anyway | Add the template's sign-in and use the gateway with the user's token |
 | D4 | The Turnstile widget is the HintWise platform's own (site key `0x4AAAAAAF7YqIR2_9E_hu1x`) | No new widget to create; the owner copies its secret into Netlify | Make a new widget, and change the key in netlify.toml |
-| D5 | Proposed caps: $0.50 a day, $2 a week, $5 a month, Haiku only, `max_tokens` 1024 (`deploy/letmeclaudethat-llm-app.sql`) | At most about $0.0006 an answer, so at least 8,000 answers a month. **Not applied: needs the owner's yes** | Edit the SQL file before Plabs runs it, or update the row later |
+| D5 | Proposed caps: $0.50 a day, $2 a week, $5 a month, Haiku only, `max_tokens` 1024 (`deploy/letmeclaudethat-llm-app.sql`) | At most about $0.0006 an answer, so at least 8,000 answers a month. **Not applied: needs the owner's yes** | Edit the SQL file before PManager runs it, or update the row later |
 | D6 | The "video" is replayed from the stored text; no video file | No cost per view, sharp on every screen, no Claude call per view | Add a recorder later (out of scope) |
 | D7 | Own-key answers are made in the browser and stored as the creator sent them, labelled as such | The key never leaves the browser (HintWise rule). The server cannot check those answers, so the label says so | Send the key to the function instead (against HintWise's rule) |
 | D8 | Answers: Haiku, thinking off, effort low, `max_tokens` 800, a system prompt asking for at most about 200 words | Cheap, fast, short enough to replay | `src/shared/answer.ts` |

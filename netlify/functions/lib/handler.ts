@@ -118,7 +118,7 @@ async function create(req: Request, deps: Deps): Promise<Response> {
     const result = await deps.provider!.answer(q.question);
     switch (result.kind) {
       case 'cap':
-        return fail(429, 'cap', "Today's free answers are used up.", { scope: result.scope, resetsAt: result.resetsAt });
+        return fail(429, 'cap', 'The free answers are used up for now.', { scope: result.scope, resetsAt: result.resetsAt });
       case 'refused':
         return fail(422, 'refused', 'Claude declined to answer this one, so no link was made.');
       case 'error':

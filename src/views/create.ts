@@ -69,14 +69,35 @@ function savedKey(storage: Storage | null | undefined): string {
   }
 }
 
-export function errorMessage(err: unknown): string {
+/**
+ * The gateway's cap scope in plain words (claude-built-apps
+ * docs/new-app-guide.md, section 7, "What the app shows on a 429"). Every
+ * visitor shares one stand-in user, so each scope is the site's shared
+ * allowance; what differs is when it comes back.
+ */
+export function capPeriod(scope: unknown): string {
+  if (typeof scope !== 'string') return 'The free answers are';
+  if (scope.includes('month')) return "This month's free answers are";
+  if (scope.includes('week')) return "This week's free answers are";
+  if (scope.includes('day')) return "Today's free answers are";
+  return 'The free answers are';
+}
+
+/** When the free answers come back, in the visitor's local time. */
+export function resetWhen(resetsAt: unknown, now: Date): string {
+  const at = new Date(typeof resetsAt === 'string' ? resetsAt : '');
+  if (Number.isNaN(at.getTime())) return '';
+  const time = at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (at.toDateString() === now.toDateString()) return ` They come back at ${time}.`;
+  const day = at.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+  return ` They come back on ${day} at ${time}.`;
+}
+
+export function errorMessage(err: unknown, now: Date = new Date()): string {
   if (err instanceof ApiError) {
     if (err.code === 'cap') {
-      const at = new Date(typeof err.extra.resetsAt === 'string' ? err.extra.resetsAt : '');
-      const when = Number.isNaN(at.getTime())
-        ? ''
-        : ` They come back at ${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`;
-      return `Today's free answers are used up.${when} You can still make a link with your own Anthropic key.`;
+      const when = resetWhen(err.extra.resetsAt, now);
+      return `${capPeriod(err.extra.scope)} used up.${when} You can still make a link with your own Anthropic key.`;
     }
     return err.message;
   }

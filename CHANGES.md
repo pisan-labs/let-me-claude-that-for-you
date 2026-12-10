@@ -17,3 +17,7 @@
 2026-12-10 [doc] DEPLOY.md and deploy/letmeclaudethat-llm-app.sql: owner and Plabs steps to go live; caps proposed ($0.50/$2/$5), not applied. Nothing deployed or pushed.
 
 2026-12-10 [note] Fixed: [hidden] lost to button display rules (CSS); netlify serve gives netlify.toml env priority over the shell; SDK 1.19 sends the key as Authorization Bearer.
+
+2026-12-10 [code] The 429 cap message names its scope in plain words (day, week, month), with the reset day when it is not today (new-app guide 7). CI added: check and e2e on Node 22.
+
+2026-12-10 [doc] HANDOFF.md for PManager: card, inbox items, release item, deviations, registry row. DEPLOY.md reordered (merge, then import with env vars); Plabs is now PManager.

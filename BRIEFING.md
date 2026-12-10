@@ -27,7 +27,12 @@ link is created, and stored. PLAN.md has the plan.
   - the "video" replayed from stored text;
   - no redirect at the end of the replay;
   - the CSP as a build-time meta tag.
+- 2026-12-10: the move into the HintWise workflow is proposed in HANDOFF.md
+  (a pull request from `build/letmeclaudethat`, a fresh Reviewer, PManager's
+  release). PManager decides the path.
 - Pending the owner:
+  - the push of `build/letmeclaudethat` and its pull request, so PManager can
+    read HANDOFF.md;
   - the caps (proposed $0.50 a day, $2 a week, $5 a month);
   - every deploy step in DEPLOY.md;
   - reading Anthropic's brand guidance before launch.

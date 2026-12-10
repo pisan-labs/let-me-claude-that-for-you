@@ -53,7 +53,8 @@ node scripts/make-og.mjs  # re-render public/og.png from scripts/og-card.html
 ```
 
 - **Records:** PLAN.md has the plan and the decisions, BRIEFING.md the scope,
-  CHANGES.md the journal, and DEPLOY.md the steps to go live.
+  CHANGES.md the journal, DEPLOY.md the steps to go live, and HANDOFF.md the
+  handoff to PManager for the move into the HintWise workflow.
 - **The API:** `netlify/functions/clips.mts`. Its logic is
   `netlify/functions/lib/handler.ts`, a pure function with tests. Answers
   come from the HintWise LLM gateway (`gateway.ts`), and new links need a

@@ -4,7 +4,7 @@ import { ApiError, type Api } from '../src/lib/api';
 import type { PublicClip } from '../src/shared/clip';
 import { ByokError, KEY_STORAGE } from '../src/lib/byok';
 import type { BotWidget } from '../src/lib/turnstile';
-import { errorMessage, LINKS_KEY, mountCreate, readLinks } from '../src/views/create';
+import { capPeriod, errorMessage, LINKS_KEY, mountCreate, readLinks, resetWhen } from '../src/views/create';
 import { mountReplay, reportHref, sourceLine } from '../src/views/replay';
 import { flush, manualClock, memoryStorage } from './helpers';
 
@@ -113,13 +113,13 @@ describe('create view', () => {
   it('shows the API error in plain words', async () => {
     const api = fakeApi({
       createClip: vi.fn(async () => {
-        throw new ApiError(429, 'cap', 'x', { resetsAt: '2026-12-11T00:00:00Z' });
+        throw new ApiError(429, 'cap', 'x', { scope: 'app-day', resetsAt: new Date(Date.now() + 60_000).toISOString() });
       }),
     });
     mountCreate(root, { api, origin: 'https://x' });
     submit('q?');
     await flush();
-    expect($(root, 'error').textContent).toMatch(/^Today's free answers are used up\. They come back at /);
+    expect($(root, 'error').textContent).toMatch(/^Today's free answers are used up\. They come back (at|on) /);
     expect($<HTMLButtonElement>(root, 'submit').disabled).toBe(false);
   });
 
@@ -303,10 +303,31 @@ describe('create view', () => {
 
   it('errorMessage handles other errors and a bad reset time', () => {
     expect(errorMessage(new Error('x'))).toMatch(/Something went wrong/);
-    expect(errorMessage(new ApiError(429, 'cap', 'x', { resetsAt: 'nonsense' }))).toBe(
+    expect(errorMessage(new ApiError(429, 'cap', 'x', { scope: 'app-day', resetsAt: 'nonsense' }))).toBe(
       "Today's free answers are used up. You can still make a link with your own Anthropic key.",
     );
     expect(errorMessage(new ApiError(502, 'upstream', 'Claude could not be reached.'))).toBe('Claude could not be reached.');
+  });
+
+  it('names every cap scope in plain words (new-app guide, section 7)', () => {
+    expect(capPeriod('app-day')).toBe("Today's free answers are");
+    expect(capPeriod('user-day')).toBe("Today's free answers are");
+    expect(capPeriod('app-user-day-calls')).toBe("Today's free answers are");
+    expect(capPeriod('app-week')).toBe("This week's free answers are");
+    expect(capPeriod('app-user-week')).toBe("This week's free answers are");
+    expect(capPeriod('app-month')).toBe("This month's free answers are");
+    expect(capPeriod('something-new')).toBe('The free answers are');
+    expect(capPeriod(undefined)).toBe('The free answers are');
+  });
+
+  it('gives the reset time alone on the same day, and the day too when later', () => {
+    const now = new Date(2026, 11, 10, 9, 0);
+    expect(resetWhen(new Date(2026, 11, 10, 16, 0).toISOString(), now)).toMatch(/^ They come back at \S/);
+    expect(resetWhen(new Date(2027, 0, 1, 1, 0).toISOString(), now)).toMatch(/^ They come back on .+ at \S/);
+    expect(resetWhen('nonsense', now)).toBe('');
+    expect(resetWhen(undefined, now)).toBe('');
+    const month = new ApiError(429, 'cap', 'x', { scope: 'app-month', resetsAt: new Date(2027, 0, 1, 1, 0).toISOString() });
+    expect(errorMessage(month, now)).toMatch(/^This month's free answers are used up\. They come back on .+ You can still make a link/);
   });
 });
 
