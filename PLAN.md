@@ -297,7 +297,13 @@ This is about six build days; an estimate, not a measurement.
   - strips Unicode tag characters (U+E0000 to U+E007F), bidirectional
     controls (U+202A to U+202E, U+2066 to U+2069) and zero-width characters
     (U+200B to U+200D, U+2060, U+FEFF) from questions and answers, in the
-    browser and again in the function;
+    browser and again in the function. Since review round 1 (RLM.7) also the
+    variation selectors supplement, the direction marks, the invisible
+    operators, the soft hyphen, the combining grapheme joiner, the Hangul
+    fillers, the Mongolian vowel separator and the interlinear annotation
+    characters; the zero-width joiner stays inside emoji sequences, and one
+    variation selector may follow a character (`src/shared/text.ts` lists
+    them all);
   - shows the whole question before the handoff;
   - never submits for the recipient.
 - **Markdown.** Answers are rendered with marked, then sanitised with

@@ -35,3 +35,5 @@
 2026-12-10 [fix] RLM.5: when the gateway refuses the app (401 auth, 403 app), the API answers 503 not-configured and the page offers the own-key path instead of "try again".
 
 2026-12-10 [fix] RLM.6: GET /api/clips/<code> answers cache-control no-store, so a deleted link stops working at once, as the page says.
+
+2026-12-10 [fix] RLM.7: cleanText also removes variation-selector smuggling, direction marks, invisible operators, fillers and the like; ZWJ emoji such as families stay whole.
