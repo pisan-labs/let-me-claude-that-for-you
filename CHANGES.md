@@ -1,0 +1,19 @@
+# Changes
+
+2026-12-10 [plan] Researched letmegooglethat.com and existing Claude clones; drafted PLAN.md for Let Me Claude That as a HintWise app; 8 owner questions open.
+
+2026-12-10 [scope] Owner: real Haiku answers from the start, own-key option, strict caps, this repo, built here first; PLAN.md v2 (gateway, Blobs, replayed video).
+
+2026-12-10 [decision] No owner answer after 15 min: proceeding on PLAN.md section 11 recommendations (gateway, Blobs, anyone+Turnstile, replayed video); caps await the owner.
+
+2026-12-10 [code] Milestone 1 slice: create link, fake answer, Netlify Blobs, /c/<code> replay, handoff to claude.ai; 75 unit and 5 e2e tests pass; verified under netlify dev.
+
+2026-12-10 [note] netlify dev retries a 403/404 at .html, .htm, /index.html, /index.htm and keeps the last reply; pathCode() maps those back to the code.
+
+2026-12-10 [code] Milestones 2-5 built: gateway provider (app-key mode), Turnstile, own-key links, tones and Teach tips, my-links, footer, analytics, CSP, privacy note, OG image, 404.
+
+2026-12-10 [decision] D1-D14 in PLAN.md section 11: gateway, Netlify Blobs, anonymous + Turnstile (platform widget), replayed video, no end redirect, build-time CSP meta, no expiry.
+
+2026-12-10 [doc] DEPLOY.md and deploy/letmeclaudethat-llm-app.sql: owner and Plabs steps to go live; caps proposed ($0.50/$2/$5), not applied. Nothing deployed or pushed.
+
+2026-12-10 [note] Fixed: [hidden] lost to button display rules (CSS); netlify serve gives netlify.toml env priority over the shell; SDK 1.19 sends the key as Authorization Bearer.
