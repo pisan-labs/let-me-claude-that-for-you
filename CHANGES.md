@@ -37,3 +37,5 @@
 2026-12-10 [fix] RLM.6: GET /api/clips/<code> answers cache-control no-store, so a deleted link stops working at once, as the page says.
 
 2026-12-10 [fix] RLM.7: cleanText also removes variation-selector smuggling, direction marks, invisible operators, fillers and the like; ZWJ emoji such as families stay whole.
+
+2026-12-10 [fix] RLM.8: an own-key answer is kept in the page when saving its link fails, and reused for the same question, so Anthropic is not asked (and paid) twice.

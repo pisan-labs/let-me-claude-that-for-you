@@ -220,6 +220,61 @@ describe('create view', () => {
     expect($(root, 'use-key').hidden).toBe(true);
   });
 
+  it('keeps a paid own-key answer when saving the link fails, and reuses it for the same question (RLM.8)', async () => {
+    const ask = vi.fn(async () => ({ answer: 'Press Cmd+Shift+3.', model: 'claude-haiku-5-5' }));
+    let failures = 1;
+    const createClip = vi.fn(async () => {
+      if (failures-- > 0) throw new ApiError(403, 'bot-check', 'Please complete the check that you are not a robot, then try again.');
+      return { code: 'Ab3dE5gH', url: '/c/Ab3dE5gH', deleteToken: 'tok' };
+    });
+    mountCreate(root, { api: fakeApi({ createClip }), origin: 'https://x', storage, ask });
+    chooseMode('byok');
+    $<HTMLInputElement>(root, 'key').value = KEY;
+    submit('How do I take a screenshot?');
+    await flush();
+    expect($(root, 'error').textContent).toMatch(/robot.*Your answer is kept/);
+    submit('How do I take a screenshot?');
+    await flush();
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(createClip).toHaveBeenCalledTimes(2);
+    expect(createClip).toHaveBeenLastCalledWith(expect.objectContaining({ answer: 'Press Cmd+Shift+3.', source: 'byok' }));
+    expect($(root, 'result').hidden).toBe(false);
+  });
+
+  it('asks again for a changed question, or after a link was made', async () => {
+    const ask = vi.fn(async (_k: string, q: string) => ({ answer: `A to ${q}`, model: 'claude-haiku-5-5' }));
+    let failures = 1;
+    const createClip = vi.fn(async () => {
+      if (failures-- > 0) throw new ApiError(503, 'http', 'Something went wrong (HTTP 503).');
+      return { code: 'Ab3dE5gH', url: '/c/Ab3dE5gH', deleteToken: 'tok' };
+    });
+    mountCreate(root, { api: fakeApi({ createClip }), origin: 'https://x', storage, ask });
+    chooseMode('byok');
+    $<HTMLInputElement>(root, 'key').value = KEY;
+    submit('first?');
+    await flush();
+    submit('second?');
+    await flush();
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(createClip).toHaveBeenLastCalledWith(expect.objectContaining({ answer: 'A to second?' }));
+    $(root, 'again').click();
+    submit('second?');
+    await flush();
+    expect(ask).toHaveBeenCalledTimes(3);
+  });
+
+  it('says nothing about a kept answer when the own-key call itself failed', async () => {
+    const ask = vi.fn(async () => {
+      throw new ByokError('network', 'Could not reach Anthropic from this browser. Check your connection.');
+    });
+    mountCreate(root, { api: fakeApi(), origin: 'https://x', storage, ask });
+    chooseMode('byok');
+    $<HTMLInputElement>(root, 'key').value = KEY;
+    submit('q?');
+    await flush();
+    expect($(root, 'error').textContent).not.toMatch(/kept/);
+  });
+
   it('offers the own key when the free answers are used up', async () => {
     const api = fakeApi({
       createClip: vi.fn(async () => {
