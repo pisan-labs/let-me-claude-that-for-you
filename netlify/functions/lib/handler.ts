@@ -22,9 +22,21 @@ export interface Deps {
   randomCode: () => string;
   randomToken: () => string;
   sha256Hex: (s: string) => Promise<string>;
+  /** Milliseconds, for the time budget; Date.now when unset. */
+  clockMs?: () => number;
 }
 
 export const MAX_BODY_BYTES = 40_000;
+/**
+ * The time a POST may take. Netlify stops a synchronous function at 10 s by
+ * default (Netlify docs, Functions, "Synchronous functions"); DEPLOY.md, live
+ * check step 6, times the first real call against it. RLM.4.
+ */
+export const FUNCTION_BUDGET_MS = 9_000;
+/** Kept back from the paid call for storing the link and answering. */
+export const STORE_RESERVE_MS = 1_000;
+/** Below this, the paid call is not started: it would time out and still be charged. */
+export const MIN_GATEWAY_MS = 2_000;
 /** Own-key answers must name the model the browser was told to use. */
 export const BYOK_MODELS: readonly string[] = [ANSWER_MODEL];
 const CODE_ATTEMPTS = 5;
@@ -77,6 +89,8 @@ export async function handle(req: Request, code: string | undefined, deps: Deps)
 }
 
 async function create(req: Request, deps: Deps): Promise<Response> {
+  const clock = deps.clockMs ?? Date.now;
+  const started = clock();
   const raw = await req.text();
   if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) return fail(413, 'too-large', 'That request is too large.');
   let body: { question?: unknown; tone?: unknown; source?: unknown; answer?: unknown; model?: unknown; turnstileToken?: unknown };
@@ -108,6 +122,14 @@ async function create(req: Request, deps: Deps): Promise<Response> {
     return fail(403, 'bot-check', 'Please complete the check that you are not a robot, then try again.');
   }
 
+  // The store is read before the paid call, so a store failure costs nothing.
+  let newCode = '';
+  for (let i = 0; i < CODE_ATTEMPTS && !newCode; i++) {
+    const candidate = deps.randomCode();
+    if (!(await deps.store.get(candidate))) newCode = candidate;
+  }
+  if (!newCode) return fail(500, 'code', 'Could not make a link code. Please try again.');
+
   let text: string;
   let model: string;
   let truncated = false;
@@ -115,7 +137,11 @@ async function create(req: Request, deps: Deps): Promise<Response> {
     text = body.answer as string;
     model = body.model as string;
   } else {
-    const result = await deps.provider!.answer(q.question);
+    const timeoutMs = FUNCTION_BUDGET_MS - STORE_RESERVE_MS - (clock() - started);
+    if (timeoutMs < MIN_GATEWAY_MS) {
+      return fail(503, 'busy', 'The site is slow right now, so Claude was not asked. Please try again in a minute.');
+    }
+    const result = await deps.provider!.answer(q.question, { timeoutMs });
     switch (result.kind) {
       case 'cap':
         return fail(429, 'cap', 'The free answers are used up for now.', { scope: result.scope, resetsAt: result.resetsAt });
@@ -132,13 +158,6 @@ async function create(req: Request, deps: Deps): Promise<Response> {
   }
   const answer = limitAnswer(cleanText(text).text + (truncated ? ' …' : ''));
   if (!answer) return fail(502, 'empty-answer', 'Claude sent an empty answer. Please try again.');
-
-  let newCode = '';
-  for (let i = 0; i < CODE_ATTEMPTS && !newCode; i++) {
-    const candidate = deps.randomCode();
-    if (!(await deps.store.get(candidate))) newCode = candidate;
-  }
-  if (!newCode) return fail(500, 'code', 'Could not make a link code. Please try again.');
 
   const deleteToken = deps.randomToken();
   const clip: StoredClip = {

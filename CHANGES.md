@@ -29,3 +29,5 @@
 2026-12-10 [fix] RLM.9: the answer sanitiser is an allow-list of tags and attributes (no id, name, textarea, select); the byok.ts comment no longer says keys are shared between apps.
 
 2026-12-10 [fix] RLM.3: the bot check accepts only tokens solved on letmeclaudethat.hintwise.org for the action create-link (not checked with the fake provider).
+
+2026-12-10 [fix] RLM.4: a 9 s budget per new link: siteverify 3 s, the gateway gets what is left less 1 s for the store, no paid call under 2 s; the store is read before paying.

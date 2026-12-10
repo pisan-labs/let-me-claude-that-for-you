@@ -14,8 +14,13 @@ export type AnswerResult =
   | { kind: 'refused' }
   | { kind: 'error'; message: string };
 
+export interface AnswerOptions {
+  /** How long the call may take: what is left of the function's budget (handler.ts). */
+  timeoutMs?: number;
+}
+
 export interface AnswerProvider {
-  answer(question: string): Promise<AnswerResult>;
+  answer(question: string, options?: AnswerOptions): Promise<AnswerResult>;
 }
 
 export const FAKE_MODEL = 'fake';

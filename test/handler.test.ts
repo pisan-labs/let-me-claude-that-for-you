@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { handle, MAX_BODY_BYTES, pathCode, type Deps } from '../netlify/functions/lib/handler';
+import { FUNCTION_BUDGET_MS, handle, MAX_BODY_BYTES, MIN_GATEWAY_MS, pathCode, STORE_RESERVE_MS, type Deps } from '../netlify/functions/lib/handler';
 import { fakeProvider, type AnswerProvider, type AnswerResult } from '../netlify/functions/lib/provider';
 import { MemoryStore } from '../netlify/functions/lib/store';
 import { noBotCheck } from '../netlify/functions/lib/turnstile';
@@ -128,6 +128,49 @@ describe('POST /api/clips', () => {
     const always = deps({ randomCode: () => 'SameCode' });
     await always.store.put('SameCode', { ...(await seed()), code: 'SameCode' });
     expect((await handle(post({ question: 'q?' }), undefined, always)).status).toBe(500);
+  });
+
+  it('gives the paid call only the time left in the function budget (RLM.4)', async () => {
+    expect(FUNCTION_BUDGET_MS).toBeLessThan(10_000);
+    let t = 0;
+    const p = provider({ kind: 'ok', text: 'a', model: 'm', truncated: false });
+    const d = deps({
+      provider: p,
+      clockMs: () => t,
+      botCheck: async () => {
+        t += 3_000; // a slow siteverify
+        return true;
+      },
+    });
+    expect((await handle(post({ question: 'q?' }), undefined, d)).status).toBe(201);
+    expect(p.answer).toHaveBeenCalledWith('q?', { timeoutMs: FUNCTION_BUDGET_MS - 3_000 - STORE_RESERVE_MS });
+  });
+
+  it('pays for no answer when too little time is left (RLM.4)', async () => {
+    let t = 0;
+    const p = provider({ kind: 'ok', text: 'a', model: 'm', truncated: false });
+    const late = FUNCTION_BUDGET_MS - STORE_RESERVE_MS - MIN_GATEWAY_MS + 1;
+    const d = deps({ provider: p, clockMs: () => t, botCheck: async () => ((t += late), true) });
+    const res = await handle(post({ question: 'q?' }), undefined, d);
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toBe('busy');
+    expect(p.answer).not.toHaveBeenCalled();
+    expect(d.store.clips.size).toBe(0);
+    // One millisecond earlier, the call goes ahead with the minimum time.
+    t = 0;
+    const d2 = deps({ provider: p, clockMs: () => t, botCheck: async () => ((t += late - 1), true) });
+    expect((await handle(post({ question: 'q?' }), undefined, d2)).status).toBe(201);
+    expect(p.answer).toHaveBeenCalledWith('q?', { timeoutMs: MIN_GATEWAY_MS });
+  });
+
+  it('reads the store before the paid call, so a store failure costs nothing (RLM.4)', async () => {
+    const p = provider({ kind: 'ok', text: 'a', model: 'm', truncated: false });
+    const d = deps({ provider: p });
+    d.store.get = vi.fn(async () => {
+      throw new Error('blobs 503');
+    });
+    await expect(handle(post({ question: 'q?' }), undefined, d)).rejects.toThrow('blobs 503');
+    expect(p.answer).not.toHaveBeenCalled();
   });
 
   it('refuses other methods on the collection', async () => {

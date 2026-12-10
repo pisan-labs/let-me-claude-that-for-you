@@ -8,6 +8,8 @@ export type BotCheck = (token: unknown, ip?: string | null) => Promise<boolean>;
 
 export const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 const MAX_TOKEN_CHARS = 2048; // Cloudflare's documented maximum
+/** Part of the function's time budget (handler.ts, FUNCTION_BUDGET_MS); Cloudflare usually answers in well under a second. */
+export const SITEVERIFY_TIMEOUT_MS = 3_000;
 /** The action the page's widget names (src/lib/turnstile.ts). */
 export const TURNSTILE_ACTION = 'create-link';
 /** The one host this app's tokens are solved on. */
@@ -32,7 +34,7 @@ export function turnstileCheck(
     const form = new URLSearchParams({ secret, response: token });
     if (ip) form.set('remoteip', ip);
     try {
-      const res = await send(SITEVERIFY_URL, { method: 'POST', body: form, signal: AbortSignal.timeout(5_000) });
+      const res = await send(SITEVERIFY_URL, { method: 'POST', body: form, signal: AbortSignal.timeout(SITEVERIFY_TIMEOUT_MS) });
       const body = (await res.json()) as { success?: unknown; action?: unknown; hostname?: unknown };
       if (body.success !== true) return false;
       if (!checkOrigin) return true;

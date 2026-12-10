@@ -64,7 +64,7 @@ Run these in order. Steps 1 to 4 cost nothing.
 3. `curl -s https://letmeclaudethat.hintwise.org/api/clips/AAAAAAAA` gives a 404 JSON answer, so the function and Blobs are up.
 4. `curl -s -X POST https://letmeclaudethat.hintwise.org/api/clips -d '{"question":"test?"}'` gives 403 `bot-check`, so the bot check is on.
 5. **One real link, on the owner's yes** (it spends about $0.0003 on the owner's key): open the site, make a link, open it, watch the replay. The next "LLM usage report" email should show one call for `letmeclaudethat`.
-6. Time that first call. The function gives the gateway 8.5 s, which I believe is inside Netlify's 10 s limit for synchronous functions; I am not sure what limit the current Netlify plan has. If real answers come close, lower `ANSWER_MAX_TOKENS` in `src/shared/answer.ts`.
+6. Time that first call (the function log names a time-out and how long it took). A new link has a budget of 9 s inside Netlify's default 10 s limit for synchronous functions (`FUNCTION_BUDGET_MS` in `netlify/functions/lib/handler.ts`): siteverify gets 3 s at most, 1 s is kept for the store, and the gateway gets the rest, about 5 to 8 s; with less than 2 s left, the gateway is not called. If the site's plan has a different limit, change the budget. If real answers come close, lower `ANSWER_MAX_TOKENS` in `src/shared/answer.ts`.
 7. Delete the test link with "Delete this link".
 
 ## If something goes wrong

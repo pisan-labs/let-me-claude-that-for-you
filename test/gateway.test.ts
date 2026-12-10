@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { APP_SLUG, gatewayProvider, GATEWAY_URL, PUBLIC_ANON_KEY } from '../netlify/functions/lib/gateway';
+import { APP_SLUG, gatewayProvider, GATEWAY_TIMEOUT_MS, GATEWAY_URL, PUBLIC_ANON_KEY } from '../netlify/functions/lib/gateway';
 import { providerFromEnv } from '../netlify/functions/lib/provider';
-import { botCheckFromEnv, noBotCheck, SITE_HOST, SITEVERIFY_URL, TURNSTILE_ACTION, turnstileCheck } from '../netlify/functions/lib/turnstile';
+import { botCheckFromEnv, noBotCheck, SITE_HOST, SITEVERIFY_TIMEOUT_MS, SITEVERIFY_URL, TURNSTILE_ACTION, turnstileCheck } from '../netlify/functions/lib/turnstile';
 
 const APP_KEY = 'k'.repeat(44);
 
@@ -81,9 +81,36 @@ describe('gateway provider', () => {
     expect(await net.provider.answer('q')).toEqual({ kind: 'error', message: 'network' });
     const slow = new Error('timed out');
     slow.name = 'TimeoutError';
-    const t = setup(slow);
-    expect(await t.provider.answer('q')).toEqual({ kind: 'error', message: 'timeout' });
-    expect(t.log).toHaveBeenCalledWith('gateway timeout');
+    let clock = 1_000;
+    const fetchFn = vi.fn<typeof fetch>(async () => {
+      clock += 5_002;
+      throw slow;
+    });
+    const log = vi.fn();
+    const timed = gatewayProvider({ appKey: APP_KEY, fetch: fetchFn, log, now: () => clock });
+    expect(await timed.answer('q', { timeoutMs: 5_000 })).toEqual({ kind: 'error', message: 'timeout' });
+    expect(log).toHaveBeenCalledWith('gateway timeout after 5002 ms (limit 5000 ms)');
+  });
+
+  it('uses the time the handler gives it, else its own default (RLM.4)', async () => {
+    const seen: number[] = [];
+    const spy = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => {
+      seen.push(ms);
+      return new AbortController().signal;
+    });
+    try {
+      const { provider } = setup(reply(200, { content: [{ type: 'text', text: 'x' }], stop_reason: 'end_turn' }));
+      await provider.answer('q', { timeoutMs: 4_321 });
+      await provider.answer('q');
+      expect(seen).toEqual([4_321, GATEWAY_TIMEOUT_MS]);
+      expect(GATEWAY_TIMEOUT_MS).toBeLessThan(10_000);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('gives siteverify 3 s at most (RLM.4)', async () => {
+    expect(SITEVERIFY_TIMEOUT_MS).toBe(3_000);
   });
 
   it('is chosen only with a long enough app key', () => {
