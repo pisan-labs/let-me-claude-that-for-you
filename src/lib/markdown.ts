@@ -47,6 +47,19 @@ export function nestingDepth(md: string): number {
   return deepest;
 }
 
+/**
+ * An allow-list, not a block-list (RLM.9): what marked makes for an answer,
+ * and nothing else. So no images (tracking pixels), forms, frames or styles,
+ * and no id or name that could shadow the page's own. Anchors are let in only
+ * to be turned into text below.
+ */
+export const ALLOWED_TAGS: readonly string[] = [
+  'p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+  'strong', 'em', 'b', 'i', 'del', 's', 'code', 'pre', 'blockquote',
+  'ul', 'ol', 'li', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'a',
+];
+const ALLOWED_ATTR: readonly string[] = ['href', 'start', 'align'];
+
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
 /** The answer as escaped text, line breaks kept: no Markdown, no markup. */
@@ -62,12 +75,7 @@ export function renderMarkdown(md: string): string {
   } catch {
     return plainHtml(md);
   }
-  const clean = DOMPurify.sanitize(html, {
-    USE_PROFILES: { html: true },
-    // No images (tracking pixels), no forms, no frames, no inline styles.
-    FORBID_TAGS: ['img', 'style', 'form', 'input', 'button', 'iframe', 'video', 'audio', 'svg', 'math'],
-    FORBID_ATTR: ['style'],
-  });
+  const clean = DOMPurify.sanitize(html, { ALLOWED_TAGS: [...ALLOWED_TAGS], ALLOWED_ATTR: [...ALLOWED_ATTR] });
   // A template's content is inert: nothing in it loads or runs.
   const box = document.createElement('template');
   box.innerHTML = clean;

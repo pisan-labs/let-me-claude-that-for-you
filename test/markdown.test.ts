@@ -110,4 +110,26 @@ describe('renderMarkdown', () => {
     spy.mockRestore();
     expect(renderMarkdown('**a**')).toContain('<strong>a</strong>');
   });
+
+  it('keeps only the tags and attributes an answer needs (RLM.9)', () => {
+    const html = renderMarkdown(
+      '<a id="replay-h" name="x">t</a> <p id="caption" name="n" class="c" hidden>p</p>\n\n<textarea>ta</textarea><select><option>o</option></select><details open><summary>s</summary>d</details>',
+    );
+    expect(html).not.toMatch(/\sid=|\sname=|\sclass=|\shidden|<textarea|<select|<option|<details|<summary/i);
+    expect(html).toContain('ta');
+    expect(html).toContain('d');
+  });
+
+  it('still renders what answers use: numbered lists, tables, code, quotes, strike-through', () => {
+    const html = renderMarkdown(
+      '3. three\n4. four\n\n| a | b |\n|:-:|---|\n| 1 | 2 |\n\n> quote\n\n~~old~~ `x`\n\n### Head\n\n---',
+    );
+    expect(html).toContain('<ol start="3">');
+    expect(html).toMatch(/<th align="center">a<\/th>/);
+    expect(html).toContain('<blockquote>');
+    expect(html).toContain('<del>old</del>');
+    expect(html).toContain('<code>x</code>');
+    expect(html).toContain('<h3>Head</h3>');
+    expect(html).toContain('<hr>');
+  });
 });

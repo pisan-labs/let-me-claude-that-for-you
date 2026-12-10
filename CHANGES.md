@@ -25,3 +25,5 @@
 2026-12-10 [fix] RLM.1: links in answers show as plain text with the full address on every path; the own-key label shows above the chat from the start; PLAN section 8 corrected.
 
 2026-12-10 [fix] RLM.2: deep list/quote nesting falls back to plain text, a throwing replay event no longer stops Skip, and the answer is parsed once per page, not per frame.
+
+2026-12-10 [fix] RLM.9: the answer sanitiser is an allow-list of tags and attributes (no id, name, textarea, select); the byok.ts comment no longer says keys are shared between apps.
