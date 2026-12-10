@@ -6,6 +6,7 @@ import { ByokError, KEY_STORAGE } from '../src/lib/byok';
 import type { BotWidget } from '../src/lib/turnstile';
 import { capPeriod, errorMessage, LINKS_KEY, mountCreate, readLinks, resetWhen } from '../src/views/create';
 import { mountReplay, reportHref, sourceLine } from '../src/views/replay';
+import { CAPTIONS } from '../src/shared/tones';
 import { flush, manualClock, memoryStorage } from './helpers';
 
 function fakeApi(over: Partial<Api> = {}): Api {
@@ -452,6 +453,46 @@ describe('replay view', () => {
     await mountReplay(root, 'Ab3dE5gH', { api: fakeApi(), clock, reducedMotion: true });
     expect($(root, 'after').hidden).toBe(false);
     expect($(root, 'answer').textContent).toContain('boiling');
+  });
+
+  it.each(['snarky', 'kind', 'teach'] as const)(
+    'with reduced motion, the %s tone lists its four steps as an ordered list (acceptance F2)',
+    async (tone) => {
+      const { clock } = manualClock();
+      await mountReplay(root, 'Ab3dE5gH', {
+        api: fakeApi({ getClip: vi.fn(async () => ({ ...clip, tone })) }),
+        clock,
+        reducedMotion: true,
+      });
+      const list = $(root, 'steps');
+      expect(list.tagName).toBe('OL');
+      expect(list.getAttribute('role')).toBe('list');
+      expect(list.getAttribute('aria-label')).toBe('The steps');
+      const c = CAPTIONS[tone];
+      expect([...list.querySelectorAll(':scope > li')].map((li) => li.textContent)).toEqual([c.step1, c.step2, c.step3, c.step4]);
+      // The end state as before: punchline, answer and after-part.
+      expect($(root, 'caption').textContent).toBe(c.end(7));
+      expect($(root, 'after').hidden).toBe(false);
+      expect($(root, 'answer').textContent).toContain('boiling');
+    },
+  );
+
+  it('with reduced motion, Replay keeps one list of the steps (acceptance F2)', async () => {
+    const { clock } = manualClock();
+    await mountReplay(root, 'Ab3dE5gH', { api: fakeApi(), clock, reducedMotion: true });
+    $(root, 'replay').click();
+    expect(root.querySelectorAll('[data-r="steps"]')).toHaveLength(1);
+    expect($(root, 'after').hidden).toBe(false);
+  });
+
+  it('without reduced motion, the replay plays the steps and adds no list (acceptance F2)', async () => {
+    const { clock, advance } = manualClock();
+    await mountReplay(root, 'Ab3dE5gH', { api: fakeApi(), clock });
+    expect(root.querySelector('[data-r="steps"]')).toBeNull();
+    advance(0);
+    expect($(root, 'caption').textContent).toBe('Step 1: open Claude.');
+    $(root, 'skip').click();
+    expect(root.querySelector('[data-r="steps"]')).toBeNull();
   });
 
   it('renders the answer once per page, not once per frame (RLM.2)', async () => {

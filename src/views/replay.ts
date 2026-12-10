@@ -9,7 +9,7 @@ import { track } from '../lib/track';
 import { buildTimeline, type CursorTarget, type ReplayEvent } from '../lib/timeline';
 import type { PublicClip } from '../shared/clip';
 import { tipsFor } from '../shared/tips';
-import { CAPTIONS, secondsLabel } from '../shared/tones';
+import { CAPTIONS, secondsLabel, type Captions } from '../shared/tones';
 
 export interface ReplayDeps {
   api: Api;
@@ -82,6 +82,19 @@ function scene(): HTMLElement {
   );
 }
 
+/**
+ * The tone's four step captions as a real ordered list. The captions carry
+ * their own numbering ("Step 1:", "One:"), so the markers are hidden; role
+ * "list" keeps the list for screen readers that drop it with list-style none.
+ */
+export function stepsList(captions: Captions): HTMLElement {
+  return el(
+    'ol',
+    { class: 'steps', role: 'list', 'aria-label': 'The steps', 'data-r': 'steps' },
+    ...[captions.step1, captions.step2, captions.step3, captions.step4].map((s) => el('li', {}, s)),
+  );
+}
+
 /** A ready email to report a link, naming its address; never the question. */
 export function reportHref(code: string): string {
   const subject = `Report a Let Me Claude That link: ${code}`;
@@ -118,6 +131,8 @@ export async function mountReplay(root: HTMLElement, code: string, deps: ReplayD
     { class: 'replay', 'aria-labelledby': 'replay-h' },
     el('h1', { id: 'replay-h', class: 'visually-hidden' }, 'Someone asked Claude for you'),
     el('p', { class: 'caption', 'aria-live': 'polite', 'data-r': 'caption' }),
+    // Reduced motion skips the replay, so the steps it would have played are listed (PLAN section 2).
+    deps.reducedMotion ? stepsList(captions) : null,
     // An own-key answer is the creator's to word: say so before any of it plays (RLM.1).
     clip.source === 'byok' ? el('p', { class: 'source byok-note', 'data-r': 'byok-note' }, sourceLine(clip)) : null,
     scene(),

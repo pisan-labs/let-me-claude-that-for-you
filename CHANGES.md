@@ -43,3 +43,5 @@
 2026-12-10 [doc] DEPLOY.md step 1 (rename) dropped: owner, 10 Dec, "no need to rename repository, proceed as is"; later steps, HANDOFF and PLAN name pisan-labs/let-me-claude-that-for-you.
 
 2026-12-10 [fix] Acceptance F1: `netlify dev` gets an empty Turnstile site key ([context.dev.environment]), so a link can be made on localhost with the fake provider; production keeps the platform key. README says to install the Netlify CLI on its own.
+
+2026-12-10 [fix] Acceptance F2: with reduced motion, the replay also lists the tone's four step captions as an ordered list ("The steps") above the end state.
