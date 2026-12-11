@@ -1,3 +1,4 @@
 User-agent: *
 Disallow: /c/
 Disallow: /api/
+Disallow: /admin

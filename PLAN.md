@@ -247,10 +247,12 @@ move to Supabase later changes one file.
 
 ```
 index.html, src/main.ts         two views: create (/) and replay (/c/<code>)
+admin.html, src/admin.ts        the admin panel (/admin): HintWise sign-in, every link, delete
 src/shared/                     used by browser and function: text clean-up, limits, tones
 src/views/create.ts, replay.ts  the pages; replay is driven by a pure timeline
 src/lib/                        API client, BYOK call, Markdown rendering (marked + DOMPurify)
 netlify/functions/clips.mts     POST /api/clips, GET and DELETE /api/clips/<code>
+netlify/functions/admin.mts     GET /api/admin/clips, DELETE /api/admin/clips/<code> (admins only)
 netlify/functions/lib/          answer provider (fake | gateway), ClipStore (Blobs | memory), Turnstile, codes
 test/, e2e/                     vitest units, Playwright walkthrough
 ```
@@ -376,6 +378,19 @@ the build, with the reason and how to undo each:
 | D12 | Per-link link previews (the question in the unfurl) are not built. All links share one static Open Graph card | Simpler and cheaper: no edge function on every view. Previews would also show the question to unfurl bots | Add an edge function on `/c/*` that reads the clip |
 | D13 | Links are kept until someone deletes them; there is no expiry | Like LMGTFY links, which last; storage is small | Add an expiry check in `read()` |
 | D14 | Referrer policy `strict-origin`, so claude.ai sees only the site, never a link's code | Privacy | netlify.toml |
+
+### The admin panel (11 December 2026)
+
+Owner, 11 December: "I would like an admin panel for https://letmeclaudethat.hintwise.org/ so i can see a list of all prompts and all the links", then "1A 2 yes 3 yes": the HintWise sign-in with only HintWise admins (`platform.admins`) let in, delete from the panel with a confirmation in the page, and a privacy line that the site's owner can see the questions and answers.
+
+| # | Decision | Why | To undo |
+|---|---|---|---|
+| D15 | `/admin` is a second page of the same Vite build (`admin.html`, `src/admin.ts`), rewritten from `/admin` in netlify.toml | The public pages keep their CSP byte for byte and never load the Supabase client; the admin page gets its own, wider CSP | Route `/admin` in `src/main.ts` and merge the two policies |
+| D16 | Sign-in is the platform template's (`src/lib/auth.ts`, `account.ts`, `supabase.ts`, `signin-styles.ts`, `google-g-light.svg`, with their tests), copied unchanged but for the slug: Google or an emailed 6-digit code, "Delete my account" in the person's panel | One sign-in for every HintWise app (new-app guide, section 4) | Delete those files and `admin.html` |
+| D17 | Every admin request is checked by the function: the session with Supabase Auth (`GET /auth/v1/user`, the person's token and the public anon key), then admin status with the platform's `credits-grant` function, asked for the person's own balance in this app with `credits: 0` (a read: no ledger row). 200 is an admin; 403 `admin` is not; anything else is 503, never a yes | `platform.admins` is readable by the service role only, and the app must hold no service-role key. credits-grant is the platform's existing admin-only function an app can call with a person's token. Unlike the gateway's check mode (whose answer also carries `admin`), it does not depend on the app's kill switch, so links can still be removed while free answers are stopped | Use the gateway's `{ app, check: true }` answer's `admin` instead (`admin-auth.ts`) |
+| D18 | The list pages through the store: one request reads at most 150 links (300 at most), first-character prefix by prefix, and stops starting new listings after 6 s and new reads after 7 s of its 9 s; the page asks again with the cursor until the store is read, then sorts newest first and shows 50 at a time. Search is a case- and width-insensitive match on the question, done by the function | Netlify Blobs lists keys without content and cannot resume a listing across requests, and keys are random codes, not times; prefixes keep each request's work bounded | Keep an index by time in a second Blobs store, written on create |
+| D19 | Delete removes the link from Blobs (`DELETE /api/admin/clips/<code>`), after "Delete link" in an in-page confirmation (no `window.confirm`). The log keeps the admin's account id and the code, never the email | The owner's "2 yes" | `handleAdmin` in `netlify/functions/lib/admin.ts` |
+| D20 | The admin page's CSP adds to the public one only the sign-in panel's `<style>` hash, `'unsafe-hashes'` with the two hashes of the style attributes inside Google's G, and drops `api.anthropic.com` (`csp.ts` ADMIN_CSP). Same script, frame and connect hosts otherwise (`auth.hintwise.org` was there already) | The template injects one `<style>` and Google's unmodified G carries two style attributes; nothing else is needed | Load the panel styles from a file and drop the hashes |
 
 ## Sources
 

@@ -10,6 +10,12 @@ export interface ClipStore {
   delete(code: string): Promise<void>;
 }
 
+/** The admin panel also lists the store, one key prefix at a time (admin.ts pages through it). */
+export interface ListableStore extends ClipStore {
+  /** Every key that starts with this prefix, in any order. */
+  keys(prefix: string): Promise<string[]>;
+}
+
 export function isStoredClip(x: unknown): x is StoredClip {
   if (!x || typeof x !== 'object') return false;
   const c = x as Record<string, unknown>;
@@ -26,7 +32,7 @@ export function isStoredClip(x: unknown): x is StoredClip {
   );
 }
 
-export class MemoryStore implements ClipStore {
+export class MemoryStore implements ListableStore {
   readonly clips = new Map<string, StoredClip>();
   async get(code: string) {
     return this.clips.get(code) ?? null;
@@ -37,6 +43,9 @@ export class MemoryStore implements ClipStore {
   async delete(code: string) {
     this.clips.delete(code);
   }
+  async keys(prefix: string) {
+    return [...this.clips.keys()].filter((k) => k.startsWith(prefix));
+  }
 }
 
 /** The part of a Netlify Blobs store this app uses. */
@@ -44,9 +53,10 @@ export interface BlobsLike {
   get(key: string, options: { type: 'json' }): Promise<unknown>;
   setJSON(key: string, value: unknown): Promise<unknown>;
   delete(key: string): Promise<unknown>;
+  list(options: { prefix: string; paginate: true }): AsyncIterable<{ blobs: { key: string }[] }>;
 }
 
-export class BlobsStore implements ClipStore {
+export class BlobsStore implements ListableStore {
   constructor(private readonly blobs: BlobsLike) {}
   async get(code: string) {
     const value = await this.blobs.get(code, { type: 'json' });
@@ -57,5 +67,13 @@ export class BlobsStore implements ClipStore {
   }
   async delete(code: string) {
     await this.blobs.delete(code);
+  }
+  /** Netlify Blobs lists up to 1,000 keys a request; paginate reads every page for the prefix. */
+  async keys(prefix: string) {
+    const out: string[] = [];
+    for await (const page of this.blobs.list({ prefix, paginate: true })) {
+      for (const b of page.blobs) out.push(b.key);
+    }
+    return out;
   }
 }

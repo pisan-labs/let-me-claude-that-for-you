@@ -36,18 +36,42 @@ the owner-approval gate in GitHub.
 | 11 | "Attach custom domain" for `letmeclaudethat.hintwise.org` on the site | PManager, owner's approval in GitHub | The address: a DNS-only CNAME and the certificate |
 
 The app needs:
-- no sign-in label, so no `app-hosts` change and no `sign-in-link` or
-  `delete-account` redeploy;
+- since the admin panel (11 Dec), a sign-in label: see "The admin panel"
+  below;
 - no database migration;
 - no Render service.
 
 Links live in Netlify Blobs, which comes with the site.
+
+## The admin panel (`/admin`)
+
+The site is live, so these come after the first deploy. Merge the app's
+admin pull request only after steps A1 to A3, or the page shows sign-in
+buttons whose email code is refused. None of them has been run.
+
+| # | Step | Who | Why |
+|---|---|---|---|
+| A1 | Merge `feat/platform-letmeclaudethat-sign-in-label` in claude-built-apps (it adds `letmeclaudethat` to `EXTERNAL_APP_LABELS` in `platform/src/signin/validate.ts`) | PManager, after its review | sign-in-link only sends codes for, and delete-account only answers, the apps on that list (new-app guide, section 4) |
+| A2 | Supabase admin workflow: `deploy-function sign-in-link`, then `deploy-function delete-account` | PManager, owner's approval in GitHub | The label takes effect only in the deployed functions. Google sign-in works without it; the emailed code and "Delete my account" do not |
+| A3 | Supabase admin workflow: `admin` with arg `list` (read the count), and if the owner's account is not there, `admin` with arg `add` and the owner's address in the `email` input (masked in the log). The account must have signed in to a HintWise app once | PManager, owner's approval in GitHub | Only `platform.admins` get the panel. `list` prints only a count, so if in doubt run `add`, which changes nothing for an admin already there |
+| A4 | Check that `platform.llm_apps` has the `letmeclaudethat` row (DEPLOY step 3 made it) | PManager | The admin check reads the owner's balance in this app through credits-grant, which answers 404 for an app with no row; the panel then says the check could not be made. The row's `enabled` flag (the kill switch) does not matter here |
+| A5 | Merge the app's pull request; Netlify deploys `main` | PManager, after Reviewer's APPROVE | One deploy |
+| A6 | Live check: `curl -sI https://letmeclaudethat.hintwise.org/admin \| grep -i x-robots-tag` shows `noindex, nofollow`; `curl -s https://letmeclaudethat.hintwise.org/api/admin/clips` gives 401 `signed-out`; the owner opens `/admin`, signs in, sees the links | PManager, then the owner | A signed-out request must get nothing |
+
+No new Netlify environment variable: the build reads the Supabase URL and
+anon key from netlify.toml (public by design, the values in claude-built-apps
+`platform/supabase.json`), and the function uses the same public values. There
+is no service-role key anywhere in the app.
+
+To take an admin's access away: `admin` with arg `remove` and their address.
+The next request they make gets 403.
 
 ## Environment, in one place
 
 | Variable | Where | Value |
 |---|---|---|
 | `VITE_TURNSTILE_SITE_KEY` | netlify.toml (build) | `0x4AAAAAAF7YqIR2_9E_hu1x`, public. A value in netlify.toml wins over the shell when the Netlify CLI builds |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | netlify.toml (build) | `https://auth.hintwise.org` and the platform's anon key, both public by design (the admin page's sign-in). Not secret |
 | `LLM_PROVIDER` | Netlify site env | `gateway`. Unset means free answers return 503; own-key links still work |
 | `HINTWISE_APP_KEY` | Netlify site env, secret | from step 4; at least 32 characters, or the function treats it as unset |
 | `TURNSTILE_SECRET` | Netlify site env, secret | from step 7. Unset means every new link is refused (503) |
@@ -76,5 +100,6 @@ Run these in order. Steps 1 to 4 cost nothing.
 
   Own-key links keep working either way.
 - **Bad release:** in Netlify, Deploys, publish the previous deploy.
-- **Remove a link someone reported:** `netlify blobs:delete clips <code>` with the site linked, or in the Netlify UI, Blobs, store `clips`.
+- **Remove a link someone reported:** "Delete" on `/admin`; or `netlify blobs:delete clips <code>` with the site linked, or in the Netlify UI, Blobs, store `clips`.
+- **The admin panel says the check could not be made:** the function logs `admin: sign-in check ...` or `admin: admin check answered <status>`. 404 means no `letmeclaudethat` row in `platform.llm_apps` (step A4); 401 means the session expired (sign in again).
 - **The bot check fails for everyone (Turnstile error 110200):** the widget does not allow the hostname (step 7). If the widget works but every link gets 403 `bot-check`, the token's hostname or action is not `letmeclaudethat.hintwise.org` and `create-link` (`netlify/functions/lib/turnstile.ts`).

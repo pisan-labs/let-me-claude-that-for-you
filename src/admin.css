@@ -1,0 +1,203 @@
+/* The admin page (admin.html) only: its header with the HintWise sign-in,
+   the sign-in in this site's light and dark colours, and the list of links.
+   The sign-in panel's own styles (src/lib/signin-styles.ts, unchanged from
+   the platform template) come first in <head>, so these win at the same
+   specificity. */
+
+:root {
+  /* Google's Light button values (branding guidelines). */
+  --g-fill: #ffffff;
+  --g-stroke: #747775;
+  --g-text: #1f1f1f;
+  --g-hover: #f8f9fa;
+}
+
+/* Google's Dark button values, with the page's dark set: the switch, then the device setting. */
+@media screen {
+  :root[data-theme='dark'] {
+    --g-fill: #131314;
+    --g-stroke: #8e918f;
+    --g-text: #e3e3e3;
+    --g-hover: #1e1f20;
+  }
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --g-fill: #131314;
+    --g-stroke: #8e918f;
+    --g-text: #e3e3e3;
+    --g-hover: #1e1f20;
+  }
+}
+
+/* The switch, then sign-in, at the right of the header; they wrap under the name on a narrow phone. */
+.admin-header {
+  flex-wrap: wrap;
+}
+
+.admin-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.hw-signin-button {
+  height: 44px;
+  border-radius: 22px;
+  background: var(--g-fill);
+  border-color: var(--g-stroke);
+  color: var(--g-text);
+}
+
+.hw-signin-button:hover {
+  background: var(--g-hover);
+}
+
+.hw-signin-button:focus-visible,
+.hw-signin-text:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The G's own square takes the button's fill: Google's dark asset differs from the light one only there. */
+.hw-signin-google-logo svg > path:first-of-type {
+  fill: var(--g-fill);
+}
+
+.hw-signin-glyph {
+  color: var(--muted);
+}
+
+.hw-signin-panel {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.hw-signin-panel input[type='email'],
+.hw-signin-panel input.hw-signin-code-input,
+.hw-account-delete input {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.hw-signin-panel input[type='email'] {
+  height: 44px;
+}
+
+.hw-signin-hint {
+  color: var(--muted);
+}
+
+.hw-signin-error {
+  color: var(--danger);
+}
+
+.hw-signin-text {
+  min-height: 44px;
+  color: var(--accent);
+}
+
+.hw-account-delete summary {
+  min-height: 44px;
+  padding: 10px 0;
+}
+
+@media (max-width: 639.98px) {
+  .hw-signin-icon {
+    width: 44px;
+    padding: 0 11px;
+  }
+}
+
+/* The panel */
+.admin-gate:empty {
+  display: none;
+}
+
+.admin-gate {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--surface);
+}
+
+.admin-search {
+  margin: 0 0 0.75rem;
+}
+
+.admin-search-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.admin-search-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  padding: 0.55rem 0.8rem;
+}
+
+.admin-list {
+  list-style: none;
+  margin: 0.5rem 0 1rem;
+  padding: 0;
+}
+
+.admin-item {
+  margin: 0 0 0.75rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.admin-item p {
+  margin: 0 0 0.35rem;
+}
+
+.admin-question {
+  font-weight: 600;
+  white-space: pre-wrap;
+}
+
+.admin-answer {
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+
+.admin-meta {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.admin-item .actions {
+  margin-top: 0.25rem;
+}
+
+.admin-confirm {
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--danger);
+  border-radius: 0.6rem;
+}
+
+.admin-confirm .error:empty {
+  display: none;
+}
+
+.danger-solid {
+  color: var(--surface);
+  background: var(--danger);
+  border-color: var(--danger);
+}

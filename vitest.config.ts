@@ -10,9 +10,10 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text'],
       include: ['src/**/*.ts', 'netlify/functions/lib/**/*.ts'],
-      // main.ts only routes; clips.mts only wires the Netlify runtime to
-      // handler.ts. Both are exercised by the Playwright walkthrough.
-      exclude: ['src/main.ts', 'src/**/*.d.ts'],
+      // src/main.ts and src/admin.ts only route; clips.mts and admin.mts only
+      // wire the Netlify runtime to lib/handler.ts and lib/admin.ts. The
+      // entries are exercised by the Playwright specs.
+      exclude: ['src/main.ts', 'src/admin.ts', 'src/**/*.d.ts'],
       thresholds: { statements: 85, branches: 85, functions: 85, lines: 85 },
     },
   },

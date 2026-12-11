@@ -60,6 +60,9 @@ describe('stores', () => {
     expect(await s.get(clip.code)).toEqual(clip);
     await s.delete(clip.code);
     expect(await s.get(clip.code)).toBeNull();
+    await s.put('Ab000000', clip);
+    await s.put('Zz000000', clip);
+    expect(await s.keys('A')).toEqual(['Ab000000']);
   });
 
   it('blobs store goes through the blobs API and drops malformed records', async () => {
@@ -68,6 +71,12 @@ describe('stores', () => {
       get: async (k) => data.get(k) ?? null,
       setJSON: async (k, v) => data.set(k, v),
       delete: async (k) => data.delete(k),
+      // Two pages, as Netlify Blobs answers past 1,000 keys.
+      async *list({ prefix }) {
+        const keys = [...data.keys()].filter((k) => k.startsWith(prefix));
+        yield { blobs: keys.slice(0, 1).map((key) => ({ key })) };
+        yield { blobs: keys.slice(1).map((key) => ({ key })) };
+      },
     };
     const s = new BlobsStore(blobs);
     await s.put(clip.code, clip);
@@ -76,6 +85,10 @@ describe('stores', () => {
     expect(await s.get('BADBAD00')).toBeNull();
     await s.delete(clip.code);
     expect(data.has(clip.code)).toBe(false);
+    data.set('Bb000001', clip);
+    data.set('Bb000002', clip);
+    expect(await s.keys('B')).toEqual(['BADBAD00', 'Bb000001', 'Bb000002']);
+    expect(await s.keys('x')).toEqual([]);
   });
 });
 
