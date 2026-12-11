@@ -64,7 +64,10 @@ anon key from netlify.toml (public by design, the values in claude-built-apps
 is no service-role key anywhere in the app.
 
 To take an admin's access away: `admin` with arg `remove` and their address.
-The next request they make gets 403.
+The next request they make gets 403. "Delete my account" in the sign-in panel
+on `/admin` also removes that account's admin row (`platform.admins` is
+deleted with the account): an admin who uses it loses the panel until step A3
+is run again for a new sign-in.
 
 ## Environment, in one place
 

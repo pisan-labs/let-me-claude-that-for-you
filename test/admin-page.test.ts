@@ -32,7 +32,8 @@ describe('admin.html (the /admin page)', () => {
   it('is kept out of search engines and counted like the other pages', () => {
     expect(admin).toContain('<meta name="robots" content="noindex, nofollow" />');
     expect(admin).toContain('<script defer src="/hw-events.js" data-app="letmeclaudethat" data-mask="/c/"></script>');
-    expect(readFileSync('public/robots.txt', 'utf8')).toContain('Disallow: /admin');
+    // Not in robots.txt: a crawler kept out would never see the noindex (review RAP.5).
+    expect(readFileSync('public/robots.txt', 'utf8')).not.toContain('/admin');
   });
 
   it('loads its own entry, which loads the switch before the stylesheets', () => {

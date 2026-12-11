@@ -16,9 +16,12 @@
  * or when its time is up, and answers a cursor: the last key it read, or
  * `<c>~` once every key starting with c is done ('~' sorts after every code
  * character). The next request lists from that prefix again and skips what
- * is done. At least one listing and one batch of reads always run, so every
- * request moves on. The page reads on until the cursor is null, sorting what
- * it has newest first (src/views/admin.ts).
+ * is done. At least one listing and one batch of reads always start, so
+ * every request moves on. Each store call is raced against STORE_UNTIL_MS: a
+ * late one ends the request with the cursor reached so far, or with 503
+ * `store` when nothing at all could be done in time; a store error is 503
+ * `store` too. The page reads on until the cursor is null, sorting what it
+ * has newest first (src/views/admin.ts).
  */
 import { ADMIN_PAGE_DEFAULT, ADMIN_PAGE_MAX, ANSWER_START_CHARS, foldForSearch, MAX_SEARCH_CHARS, newestFirst, type AdminClip, type AdminPage } from '../../../src/shared/admin';
 import { CODE_ALPHABET, isCode, type StoredClip } from '../../../src/shared/clip';
@@ -41,6 +44,8 @@ export const LIST_UNTIL_MS = 6_000;
 export const READ_UNTIL_MS = 7_000;
 export const LIST_GROUP = 8;
 export const READ_BATCH = 20;
+/** Every store call must finish by then, leaving 1 s of ADMIN_BUDGET_MS for the answer. */
+export const STORE_UNTIL_MS = ADMIN_BUDGET_MS - 1_000;
 const CURSOR = /^[0-9A-Za-z](?:[0-9A-Za-z]{7}|~)$/;
 
 function json(status: number, body: unknown): Response {
@@ -84,10 +89,31 @@ export interface ScanOptions {
   started: number;
 }
 
+/** A store call that did not finish before the request's deadline. */
+export class StoreTimeout extends Error {
+  override name = 'StoreTimeout';
+}
+
+/** p, or a StoreTimeout once `ms` have passed (the call itself is left to finish on its own). */
+export function within<T>(p: Promise<T>, ms: number): Promise<T> {
+  if (ms <= 0) return Promise.reject(new StoreTimeout('no time left'));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new StoreTimeout(`store call over ${ms} ms`)), ms);
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Throws StoreTimeout when no store call could finish in time (nothing
+ * listed and nothing read), and any error from the store itself.
+ */
 export async function scan(store: ListableStore, o: ScanOptions): Promise<AdminPage> {
   const after = o.cursor;
   const prefixes = CODE_ALPHABET.split('');
+  const left = () => o.started + STORE_UNTIL_MS - o.clock();
   let next = after ? prefixes.indexOf(after[0]) + (after.endsWith('~') ? 1 : 0) : 0;
+  const firstPrefix = next;
   let listedThrough = next - 1;
 
   // List whole prefixes, in order, until there is enough to read or the time is up.
@@ -95,7 +121,15 @@ export async function scan(store: ListableStore, o: ScanOptions): Promise<AdminP
   do {
     if (next >= prefixes.length) break;
     const group = prefixes.slice(next, next + LIST_GROUP);
-    const lists = await Promise.all(group.map((p) => store.keys(p)));
+    let lists: string[][];
+    // The time left is taken before the calls start.
+    const ms = left();
+    try {
+      lists = await within(Promise.all(group.map((p) => store.keys(p))), ms);
+    } catch (err) {
+      if (err instanceof StoreTimeout) break;
+      throw err;
+    }
     for (const keys of lists) pending.push(...keys.filter((k) => isCode(k) && (!after || k > after)).sort());
     next += group.length;
     listedThrough = next - 1;
@@ -108,7 +142,14 @@ export async function scan(store: ListableStore, o: ScanOptions): Promise<AdminP
   do {
     if (done >= take.length) break;
     const batch = take.slice(done, done + READ_BATCH);
-    const clips = await Promise.all(batch.map((k) => store.get(k)));
+    let clips: (StoredClip | null)[];
+    const ms = left();
+    try {
+      clips = await within(Promise.all(batch.map((k) => store.get(k))), ms);
+    } catch (err) {
+      if (err instanceof StoreTimeout) break;
+      throw err;
+    }
     for (const c of clips) {
       // Gone since the listing, or not a link: counted as read, not shown.
       if (c && (!o.query || foldForSearch(c.question).includes(o.query))) found.push(toAdminClip(c));
@@ -117,9 +158,16 @@ export async function scan(store: ListableStore, o: ScanOptions): Promise<AdminP
   } while (o.clock() - o.started < READ_UNTIL_MS);
 
   let cursor: string | null;
-  if (done < pending.length) cursor = take[done - 1];
-  else if (listedThrough >= prefixes.length - 1) cursor = null;
-  else cursor = `${prefixes[listedThrough]}~`;
+  if (done < pending.length) {
+    // Keys listed but not read: go on from the last one read.
+    if (done === 0) throw new StoreTimeout('no link could be read in time');
+    cursor = take[done - 1];
+  } else if (listedThrough >= prefixes.length - 1) {
+    cursor = null;
+  } else {
+    if (listedThrough < firstPrefix) throw new StoreTimeout('nothing could be listed in time');
+    cursor = `${prefixes[listedThrough]}~`;
+  }
   return { clips: found.sort(newestFirst), scanned: done, cursor };
 }
 
@@ -139,10 +187,23 @@ export async function handleAdmin(req: Request, deps: AdminDeps): Promise<Respon
 
   // Every request, before anything is read: the session, then the admin list.
   const who = await deps.auth(bearerToken(req.headers.get('authorization')));
-  if (who.kind === 'signed-out') return fail(401, 'signed-out', 'Sign in with your HintWise account.');
-  if (who.kind === 'not-admin') return fail(403, 'not-admin', 'This account is not a HintWise admin.');
-  if (who.kind === 'unavailable') return fail(503, 'unavailable', 'The admin check could not be made just now. Please try again in a minute.');
+  // Default deny: only an explicit admin goes on; any other answer, now or added later, is refused.
+  if (who.kind !== 'admin') {
+    if (who.kind === 'signed-out') return fail(401, 'signed-out', 'Sign in with your HintWise account.');
+    if (who.kind === 'not-admin') return fail(403, 'not-admin', 'This account is not a HintWise admin.');
+    return fail(503, 'unavailable', 'The admin check could not be made just now. Please try again in a minute.');
+  }
 
+  try {
+    return await adminWork(req, code, who.user.id, deps, clock, started, log);
+  } catch (err) {
+    // Blobs failed or was too slow: the app's own JSON answer, never Netlify's bare 500.
+    log(`admin: store ${err instanceof StoreTimeout ? 'timeout' : 'error'}: ${err instanceof Error ? err.message.slice(0, 120) : 'unknown'}`);
+    return fail(503, 'store', 'The links could not be read just now. Please try again in a minute.');
+  }
+}
+
+async function adminWork(req: Request, code: string, adminId: string, deps: AdminDeps, clock: () => number, started: number, log: (m: string) => void): Promise<Response> {
   if (code === '') {
     const url = new URL(req.url);
     const cursor = url.searchParams.get('cursor') || null;
@@ -160,9 +221,12 @@ export async function handleAdmin(req: Request, deps: AdminDeps): Promise<Respon
     target = code;
   }
   if (!isCode(target)) return fail(404, 'not-found', 'No such link.');
-  if (!(await deps.store.get(target))) return fail(404, 'not-found', 'No such link. It may have been deleted already.');
-  await deps.store.delete(target);
+  const left = () => started + STORE_UNTIL_MS - clock();
+  const getMs = left();
+  if (!(await within(deps.store.get(target), getMs))) return fail(404, 'not-found', 'No such link. It may have been deleted already.');
+  const deleteMs = left();
+  await within(deps.store.delete(target), deleteMs);
   // The admin's account id, never the email; the code is what was removed.
-  log(`admin ${who.user.id} deleted link ${target}`);
+  log(`admin ${adminId} deleted link ${target}`);
   return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
 }

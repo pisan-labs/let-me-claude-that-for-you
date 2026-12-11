@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { adminPathCode, handleAdmin, LIST_GROUP, READ_BATCH, READ_UNTIL_MS, scan, toAdminClip, type AdminDeps } from '../netlify/functions/lib/admin';
+import { adminPathCode, handleAdmin, LIST_GROUP, LIST_UNTIL_MS, READ_BATCH, READ_UNTIL_MS, scan, STORE_UNTIL_MS, StoreTimeout, toAdminClip, within, type AdminDeps } from '../netlify/functions/lib/admin';
 import { ADMIN_APP, bearerToken, CREDITS_GRANT_PATH, platformAdminAuth, type AdminAuth, type AdminCheck } from '../netlify/functions/lib/admin-auth';
 import { MemoryStore } from '../netlify/functions/lib/store';
 import { ADMIN_PAGE_DEFAULT, ADMIN_PAGE_MAX, ANSWER_START_CHARS, foldForSearch, newestFirst, type AdminPage } from '../src/shared/admin';
@@ -86,6 +86,16 @@ describe('admin API: who may use it', () => {
   it('a check that cannot be made: 503, never a yes', async () => {
     const res = await handleAdmin(req('/api/admin/clips'), deps(store, as('unavailable')));
     expect(res.status).toBe(503);
+  });
+
+  it('refuses any answer that is not an explicit admin (default deny)', async () => {
+    const s = storeWith(clip('Ab3dE5gH', '2026-12-10T10:00:00.000Z'));
+    const odd = (async () => ({ kind: 'maybe-admin', user: USER })) as unknown as AdminAuth;
+    const res = await handleAdmin(req('/api/admin/clips'), deps(s, odd));
+    expect(res.status).toBe(503);
+    expect(JSON.stringify(await res.json())).not.toContain('Ab3dE5gH');
+    expect((await handleAdmin(req('/api/admin/clips/Ab3dE5gH', { method: 'DELETE' }), deps(s, odd))).status).toBe(503);
+    expect(s.clips.has('Ab3dE5gH')).toBe(true);
   });
 
   it('delete is checked the same way, before the store is touched', async () => {
@@ -283,6 +293,108 @@ describe('admin API: paging through the store', () => {
   });
 });
 
+describe('admin API: store errors and deadlines', () => {
+  const never = <T>() => new Promise<T>(() => undefined);
+
+  it('within() passes a result through and gives up at the deadline', async () => {
+    expect(await within(Promise.resolve(3), 50)).toBe(3);
+    await expect(within(never(), 5)).rejects.toBeInstanceOf(StoreTimeout);
+    await expect(within(Promise.resolve(3), 0)).rejects.toBeInstanceOf(StoreTimeout);
+    await expect(within(Promise.reject(new Error('blobs')), 50)).rejects.toThrow('blobs');
+  });
+
+  it('a Blobs error is the app\'s own JSON 503, not a bare 500', async () => {
+    const store = storeWith(clip('Ab3dE5gH', '2026-12-10T10:00:00.000Z'));
+    store.keys = async () => {
+      throw new Error('blobs 500');
+    };
+    const log = vi.fn();
+    const res = await handleAdmin(req('/api/admin/clips'), deps(store, as('admin'), { log }));
+    expect(res.status).toBe(503);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('content-type')).toMatch(/application\/json/);
+    expect(await res.json()).toEqual({ error: 'store', message: expect.any(String) });
+    expect(log).toHaveBeenCalledWith('admin: store error: blobs 500');
+
+    const reads = storeWith(clip('Ab3dE5gH', '2026-12-10T10:00:00.000Z'));
+    reads.get = async () => {
+      throw new Error('read failed');
+    };
+    expect((await handleAdmin(req('/api/admin/clips'), deps(reads))).status).toBe(503);
+    expect((await handleAdmin(req('/api/admin/clips/Ab3dE5gH', { method: 'DELETE' }), deps(reads))).status).toBe(503);
+
+    const deletes = storeWith(clip('Ab3dE5gH', '2026-12-10T10:00:00.000Z'));
+    deletes.delete = async () => {
+      throw new Error('delete failed');
+    };
+    const del = await handleAdmin(req('/api/admin/clips/Ab3dE5gH', { method: 'DELETE' }), deps(deletes));
+    expect(del.status).toBe(503);
+    expect((await del.json()).error).toBe('store');
+  });
+
+  it('a store that does not answer before the deadline gives 503 store, within the budget', async () => {
+    const store = storeWith(clip('Ab3dE5gH', '2026-12-10T10:00:00.000Z'));
+    store.keys = () => never();
+    // The checks used all but 20 ms of the store's time.
+    let t = 0;
+    const clockMs = () => t;
+    const auth: AdminAuth = async () => {
+      t = STORE_UNTIL_MS - 20;
+      return { kind: 'admin', user: USER };
+    };
+    const log = vi.fn();
+    const res = await handleAdmin(req('/api/admin/clips'), { store, auth, clockMs, log });
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toBe('store');
+    expect(log.mock.calls[0][0]).toMatch(/^admin: store timeout/);
+
+    const slowGet = storeWith(clip('Ab3dE5gH', '2026-12-10T10:00:00.000Z'));
+    slowGet.get = () => never();
+    t = 0;
+    expect((await handleAdmin(req('/api/admin/clips/Ab3dE5gH', { method: 'DELETE' }), { store: slowGet, auth, clockMs, log })).status).toBe(503);
+    expect(slowGet.clips.has('Ab3dE5gH')).toBe(true);
+  });
+
+  it('a late read batch ends the request with the cursor reached so far', async () => {
+    const codes = Array.from({ length: READ_BATCH + 5 }, (_, i) => `A${String(i).padStart(7, '0')}`);
+    const store = storeWith(...codes.map((c, i) => clip(c, new Date(Date.UTC(2026, 11, 1, 0, i)).toISOString())));
+    const get = store.get.bind(store);
+    let now = 0;
+    let calls = 0;
+    store.get = (k) => {
+      calls++;
+      // The first batch ends just before READ_UNTIL_MS, so a second starts with about 1 s left, and never answers.
+      if (calls === READ_BATCH) now = READ_UNTIL_MS - 10;
+      return calls > READ_BATCH ? never() : get(k);
+    };
+    const p = await scan(store, { cursor: null, query: '', limit: 300, clock: () => now, started: 0 });
+    expect(calls).toBe(codes.length);
+    expect(p.scanned).toBe(READ_BATCH);
+    expect(p.cursor).toBe(codes[READ_BATCH - 1]);
+  }, 10_000);
+
+  it('a late listing after some progress answers a prefix cursor', async () => {
+    const store = storeWith(clip('0aaaaaaa', '2026-12-10T10:00:00.000Z'));
+    const keys = store.keys.bind(store);
+    let now = 0;
+    store.keys = (p) => {
+      const i = CODE_ALPHABET.indexOf(p);
+      // The first group ends just before LIST_UNTIL_MS; the second starts and never answers.
+      if (i === LIST_GROUP - 1) now = LIST_UNTIL_MS - 10;
+      return i >= LIST_GROUP ? never() : keys(p);
+    };
+    const p = await scan(store, { cursor: null, query: '', limit: 300, clock: () => now, started: 0 });
+    expect(p.clips.map((c) => c.code)).toEqual(['0aaaaaaa']);
+    expect(p.cursor).toBe(`${CODE_ALPHABET[LIST_GROUP - 1]}~`);
+  }, 10_000);
+
+  it('no progress at all is a timeout, never a cursor that goes back', async () => {
+    const store = storeWith(clip('0b3dE5gH', '2026-12-10T10:00:00.000Z'));
+    store.get = () => never();
+    await expect(scan(store, { cursor: null, query: '', limit: 300, clock: () => STORE_UNTIL_MS - 10, started: 0 })).rejects.toBeInstanceOf(StoreTimeout);
+  });
+});
+
 describe('admin checks against the platform (faked)', () => {
   const ANON = 'anon-key';
   type Call = { url: string; init: RequestInit };
@@ -340,6 +452,23 @@ describe('admin checks against the platform (faked)', () => {
     const noMail = platform({ user: json(200, { id: USER.id }) });
     expect(await noMail.auth(TOKEN)).toEqual({ kind: 'not-admin', user: { id: USER.id, email: '' } });
     expect(noMail.calls).toHaveLength(1);
+  });
+
+  it('a 200 counts only as credits-grant\'s own answer for this person (RAP.1)', async () => {
+    const upper = platform({ user: json(200, USER), grant: json(200, { email: 'Owner@Example.COM', balance: 3 }) });
+    expect((await upper.auth(TOKEN)).kind).toBe('admin');
+    const answers: Response[] = [
+      new Response('<html>maintenance</html>', { status: 200, headers: { 'content-type': 'text/html' } }),
+      json(200, { email: 'someone-else@example.com', balance: 0 }),
+      json(200, { email: USER.email }),
+      json(200, { balance: 0 }),
+      json(200, { ok: true }),
+      json(200, [USER.email, 0]),
+    ];
+    for (const grant of answers) {
+      const p = platform({ user: json(200, USER), grant });
+      expect(await p.auth(TOKEN)).toEqual({ kind: 'unavailable', why: 'admin-200-unexpected' });
+    }
   });
 
   it('a token that expires between the calls is signed out', async () => {

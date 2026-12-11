@@ -11,9 +11,10 @@
  *    up in platform.admins). It is asked for the person's own balance in this
  *    app, `{ app, email, credits: 0 }`, which only reads (credits 0 changes
  *    nothing and writes no ledger row: claude-built-apps
- *    platform/supabase/shared/0008_credits.sql, credit_grant). 200 means an
- *    admin; 403 `admin` means signed in but not an admin. Anything else is an
- *    outage, never a yes.
+ *    platform/supabase/shared/0008_credits.sql, credit_grant). 200 with its
+ *    answer `{ email, balance }` for this person's email (ignoring case) means
+ *    an admin; 403 `admin` means signed in but not an admin. Anything else,
+ *    a 200 of another shape included, is an outage, never a yes.
  *
  * platform.admins itself is readable by the service role only, and this app
  * holds no service-role key: credits-grant is the platform's own way for an
@@ -115,8 +116,16 @@ export function platformAdminAuth(o: AdminAuthOptions): AdminAuth {
       log('admin: admin check unreachable');
       return { kind: 'unavailable', why: 'admin-unreachable' };
     }
-    if (res.status === 200) return { kind: 'admin', user };
     const body = await jsonOf(res);
+    if (res.status === 200) {
+      // Only credits-grant's own answer for this person counts: { email, balance } with their email.
+      // Any other 200 (an HTML page, another shape, another account) is an outage, never a yes.
+      if (typeof body?.email === 'string' && typeof body.balance === 'number' && body.email.toLowerCase() === user.email.toLowerCase()) {
+        return { kind: 'admin', user };
+      }
+      log('admin: admin check answered 200 without its usual answer');
+      return { kind: 'unavailable', why: 'admin-200-unexpected' };
+    }
     if (res.status === 403 && body?.error === 'admin') return { kind: 'not-admin', user };
     // The token expired between the two calls.
     if (res.status === 401) return { kind: 'signed-out' };
