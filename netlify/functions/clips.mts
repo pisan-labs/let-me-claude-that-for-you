@@ -1,8 +1,8 @@
-/** Wires the Netlify runtime (Blobs, env, client IP) to the pure handler in lib/handler.ts. */
+/** Wires the Netlify runtime (Blobs, env, client IP, the time budget) to the pure handler in lib/handler.ts. */
 import { getStore } from '@netlify/blobs';
 import type { Config, Context } from '@netlify/functions';
 import { randomCode, randomToken, sha256Hex } from './lib/codes';
-import { handle, pathCode } from './lib/handler';
+import { functionBudgetMs, handle, pathCode } from './lib/handler';
 import { providerFromEnv } from './lib/provider';
 import { BlobsStore } from './lib/store';
 import { botCheckFromEnv } from './lib/turnstile';
@@ -19,6 +19,8 @@ export default async (req: Request, context: Context): Promise<Response> => {
     randomCode: () => randomCode(),
     randomToken,
     sha256Hex,
+    // Read on every request, so a change in the site's env needs no code change.
+    budgetMs: functionBudgetMs(env.FUNCTION_BUDGET_MS, (m) => console.warn(m)),
   });
 };
 

@@ -45,3 +45,5 @@
 2026-12-10 [fix] Acceptance F1: `netlify dev` gets an empty Turnstile site key ([context.dev.environment]), so a link can be made on localhost with the fake provider; production keeps the platform key. README says to install the Netlify CLI on its own.
 
 2026-12-10 [fix] Acceptance F2: with reduced motion, the replay also lists the tone's four step captions as an ordered list ("The steps") above the end state.
+
+2026-12-11 [code] Owner, 11 Dec: the function's time budget comes from the site env `FUNCTION_BUDGET_MS`, read per request: unset gives 9000; a whole number from 3000 to 25000 is used; anything else is ignored (9000, a log warning), never clamped. The end caption now names the real time Claude took (`answerMs`, timed around the gateway call, or in the browser for own-key answers, validated 0 to 180000 ms on write and read), with "under a second" below 1 s; links made before this have no time, so their caption has no number ("That's all it took."), not the viewer's watching time (PLAN D15). The page sets no time-out on its request, so it needed no change.

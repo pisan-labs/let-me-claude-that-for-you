@@ -1,6 +1,6 @@
 /** The creator's page: the question, the tone, where the answer comes from, then the link. */
 import { ApiError, type Api, type Created } from '../lib/api';
-import { askWithKey, ByokError, KEY_STORAGE, looksLikeKey } from '../lib/byok';
+import { askWithKey, ByokError, KEY_STORAGE, looksLikeKey, type OwnKeyAnswer } from '../lib/byok';
 import { el, part } from '../lib/dom';
 import { clipPath } from '../lib/links';
 import { track } from '../lib/track';
@@ -31,7 +31,7 @@ export interface CreateDeps {
   now?: () => Date;
   /** Mounts the bot check in the given element; null when the site has none (local work). */
   mountBot?: ((el: HTMLElement) => BotWidget) | null;
-  ask?: (apiKey: string, question: string) => Promise<{ answer: string; model: string }>;
+  ask?: (apiKey: string, question: string) => Promise<OwnKeyAnswer>;
 }
 
 function readJson<T>(storage: Storage | null | undefined, key: string, fallback: T): T {
@@ -236,7 +236,7 @@ export function mountCreate(root: HTMLElement, deps: CreateDeps): void {
   const bot = deps.mountBot?.(part(view, 'bot')) ?? null;
   let current: Created | null = null;
   /** The last own-key answer, paid for on the creator's account, until a link holds it (RLM.8). */
-  let kept: { question: string; answer: string; model: string } | null = null;
+  let kept: ({ question: string } & OwnKeyAnswer) | null = null;
   keyInput.value = remembered;
 
   const mode = (): Mode =>
@@ -345,9 +345,17 @@ export function mountCreate(root: HTMLElement, deps: CreateDeps): void {
       let created: Created;
       if (m === 'byok') {
         if (kept?.question !== check.question) kept = { question: check.question, ...(await ask(key, check.question)) };
-        const { answer, model } = kept;
+        const { answer, model, answerMs } = kept;
         status.textContent = 'Saving your link…';
-        created = await deps.api.createClip({ question: check.question, tone, source: 'byok', answer, model, turnstileToken });
+        created = await deps.api.createClip({
+          question: check.question,
+          tone,
+          source: 'byok',
+          answer,
+          model,
+          ...(answerMs === undefined ? {} : { answerMs }),
+          turnstileToken,
+        });
         kept = null;
       } else {
         created = await deps.api.createClip({ question: check.question, tone, turnstileToken });

@@ -51,6 +51,7 @@ Links live in Netlify Blobs, which comes with the site.
 | `LLM_PROVIDER` | Netlify site env | `gateway`. Unset means free answers return 503; own-key links still work |
 | `HINTWISE_APP_KEY` | Netlify site env, secret | from step 4; at least 32 characters, or the function treats it as unset |
 | `TURNSTILE_SECRET` | Netlify site env, secret | from step 7. Unset means every new link is refused (503) |
+| `FUNCTION_BUDGET_MS` | Netlify site env, not secret | Optional. The time a new link may take, in milliseconds; read by the function on every request, so a change needs no code change, but Netlify applies env changes to functions only from the next deploy (trigger one). Unset means `9000`, for Netlify's default 10 s limit. A whole number from `3000` to `25000` is used as is; anything else (`24s`, `30000`) is ignored, with a warning in the function log, and `9000` applies. Set it to `24000` only after Netlify confirms the site's higher limit (live check, step 6). Never in netlify.toml |
 
 There is no Anthropic key anywhere in this app. Free answers use the owner's
 key inside the gateway, and own-key answers use the creator's key in their
@@ -65,7 +66,10 @@ Run these in order. Steps 1 to 4 cost nothing.
 3. `curl -s https://letmeclaudethat.hintwise.org/api/clips/AAAAAAAA` gives a 404 JSON answer, so the function and Blobs are up.
 4. `curl -s -X POST https://letmeclaudethat.hintwise.org/api/clips -d '{"question":"test?"}'` gives 403 `bot-check`, so the bot check is on.
 5. **One real link, on the owner's yes** (it spends about $0.0003 on the owner's key): open the site, make a link, open it, watch the replay. The next "LLM usage report" email should show one call for `letmeclaudethat`.
-6. Time that first call (the function log names a time-out and how long it took). A new link has a budget of 9 s inside Netlify's default 10 s limit for synchronous functions (`FUNCTION_BUDGET_MS` in `netlify/functions/lib/handler.ts`): siteverify gets 3 s at most, 1 s is kept for the store, and the gateway gets the rest, about 5 to 8 s; with less than 2 s left, the gateway is not called. If the site's plan has a different limit, change the budget. If real answers come close, lower `ANSWER_MAX_TOKENS` in `src/shared/answer.ts`.
+6. Time that first call (the function log names a time-out and how long it took; the replay's end caption shows how long Claude took). A new link has a budget of 9 s inside Netlify's default 10 s limit for synchronous functions (the site env `FUNCTION_BUDGET_MS`, unset; `functionBudgetMs` in `netlify/functions/lib/handler.ts`): siteverify gets 3 s at most, 1 s is kept for the store, and the gateway gets the rest, about 5 to 8 s; with less than 2 s left, the gateway is not called. The page itself sets no time-out on the request, so it waits for whatever budget the function has.
+   - **Only after Netlify support confirms** the site's limit is raised (to 26 s), set `FUNCTION_BUDGET_MS=24000` in the site env (Site configuration, Environment variables, scope Functions) and trigger a deploy. The gateway then gets up to 20 s. Setting it before the limit is raised lets Netlify stop the function at 10 s, with Netlify's own error page instead of the app's "try again" message, and a gateway call that may still be charged.
+   - To go back, delete the variable and trigger a deploy: 9000 applies again.
+   - If real answers come close to the budget, lower `ANSWER_MAX_TOKENS` in `src/shared/answer.ts`.
 7. Delete the test link with "Delete this link".
 
 ## If something goes wrong

@@ -7,9 +7,9 @@ import { play, realClock, type Clock, type Playback } from '../lib/player';
 import { revealer, type Reveal } from '../lib/reveal';
 import { track } from '../lib/track';
 import { buildTimeline, type CursorTarget, type ReplayEvent } from '../lib/timeline';
-import type { PublicClip } from '../shared/clip';
+import { isAnswerMs, type PublicClip } from '../shared/clip';
 import { tipsFor } from '../shared/tips';
-import { CAPTIONS, secondsLabel, type Captions } from '../shared/tones';
+import { CAPTIONS, punchline, type Captions } from '../shared/tones';
 
 export interface ReplayDeps {
   api: Api;
@@ -126,6 +126,8 @@ export async function mountReplay(root: HTMLElement, code: string, deps: ReplayD
   }
 
   const captions = CAPTIONS[clip.tone];
+  // The response is checked here too: only a sane whole number of milliseconds becomes a time.
+  const punch = punchline(captions, isAnswerMs(clip.answerMs) ? clip.answerMs : undefined);
   const view = el(
     'section',
     { class: 'replay', 'aria-labelledby': 'replay-h' },
@@ -254,15 +256,13 @@ export async function mountReplay(root: HTMLElement, code: string, deps: ReplayD
         }
         reveal.show(e.text.length / clip.answer.length);
         break;
-      case 'end': {
-        const punch = captions.end(secondsLabel(e.elapsedMs));
+      case 'end':
         caption.textContent = punch;
         moveCursor('hidden');
         controls.hidden = true;
         after.hidden = false;
         track('replay_finished', { tone: clip.tone });
         break;
-      }
     }
   };
 

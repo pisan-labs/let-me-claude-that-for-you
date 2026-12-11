@@ -24,7 +24,7 @@ Anthropic. Claude is a trademark of Anthropic, PBC.
 ## What is stored, and how to delete it
 
 - **For each link:** the question, Claude's answer, the tone, where the answer
-  came from, the model, and when it was made. It is kept in Netlify Blobs,
+  came from, the model, when it was made, and how long Claude took to answer. It is kept in Netlify Blobs,
   Netlify's storage for this site.
 - **Not stored:** your name, an account, your IP address or your API key.
 - **Who can read it:** anyone with the link. Search engines are asked not to

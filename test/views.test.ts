@@ -157,9 +157,9 @@ describe('create view', () => {
     r.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  it('makes an own-key link: asks in the browser, then stores the answer', async () => {
+  it('makes an own-key link: asks in the browser, then stores the answer and how long it took', async () => {
     const api = fakeApi();
-    const ask = vi.fn(async () => ({ answer: 'Press Cmd+Shift+3.', model: 'claude-haiku-5-5' }));
+    const ask = vi.fn(async () => ({ answer: 'Press Cmd+Shift+3.', model: 'claude-haiku-5-5', answerMs: 1_870 }));
     mountCreate(root, { api, origin: 'https://x', storage, ask });
     expect($(root, 'key-panel').hidden).toBe(true);
     chooseMode('byok');
@@ -182,6 +182,7 @@ describe('create view', () => {
       source: 'byok',
       answer: 'Press Cmd+Shift+3.',
       model: 'claude-haiku-5-5',
+      answerMs: 1_870,
       turnstileToken: undefined,
     });
     expect(storage.getItem(KEY_STORAGE)).toBe(KEY);
@@ -222,7 +223,7 @@ describe('create view', () => {
   });
 
   it('keeps a paid own-key answer when saving the link fails, and reuses it for the same question (RLM.8)', async () => {
-    const ask = vi.fn(async () => ({ answer: 'Press Cmd+Shift+3.', model: 'claude-haiku-5-5' }));
+    const ask = vi.fn(async () => ({ answer: 'Press Cmd+Shift+3.', model: 'claude-haiku-5-5', answerMs: 900 }));
     let failures = 1;
     const createClip = vi.fn(async () => {
       if (failures-- > 0) throw new ApiError(403, 'bot-check', 'Please complete the check that you are not a robot, then try again.');
@@ -239,6 +240,8 @@ describe('create view', () => {
     expect(ask).toHaveBeenCalledTimes(1);
     expect(createClip).toHaveBeenCalledTimes(2);
     expect(createClip).toHaveBeenLastCalledWith(expect.objectContaining({ answer: 'Press Cmd+Shift+3.', source: 'byok' }));
+    // The kept answer keeps its first, real time: the retry did not ask Anthropic again.
+    expect(createClip).toHaveBeenLastCalledWith(expect.objectContaining({ answerMs: 900 }));
     expect($(root, 'result').hidden).toBe(false);
   });
 
@@ -426,12 +429,48 @@ describe('replay view', () => {
     expect($(root, 'answer').innerHTML).toContain('<strong>boiling</strong>');
     expect($(root, 'after').hidden).toBe(false);
     expect($(root, 'controls').hidden).toBe(true);
-    expect($(root, 'caption').textContent).toMatch(/^That took \d+ seconds\.$/);
+    // This clip has no answer time (made before it was recorded): no number at all.
+    expect($(root, 'caption').textContent).toBe("That's all it took.");
     expect($<HTMLAnchorElement>(root, 'continue').href).toBe(
       'https://claude.ai/new?q=How%20do%20I%20boil%20an%20egg%3F',
     );
     expect($<HTMLAnchorElement>(root, 'desktop').getAttribute('href')).toMatch(/^claude:\/\/claude\.ai\/new\?q=/);
     expect($(root, 'source').textContent).toMatch(/^Answered by Claude Haiku through HintWise/);
+  });
+
+  it('ends with the real answer time, not the replay length, played through or skipped', async () => {
+    const timed = { ...clip, answerMs: 2_340 };
+    const { clock, advance } = manualClock();
+    await mountReplay(root, 'Ab3dE5gH', { api: fakeApi({ getClip: vi.fn(async () => timed) }), clock });
+    advance(30_000);
+    expect($(root, 'caption').textContent).toBe('That took 2 seconds.');
+    $(root, 'replay').click();
+    advance(100);
+    $(root, 'skip').click();
+    expect($(root, 'caption').textContent).toBe('That took 2 seconds.');
+  });
+
+  it('after Skip, a link with no answer time still claims no number', async () => {
+    const { clock, advance } = manualClock();
+    await mountReplay(root, 'Ab3dE5gH', { api: fakeApi(), clock });
+    advance(100);
+    $(root, 'skip').click();
+    expect($(root, 'caption').textContent).toBe("That's all it took.");
+  });
+
+  it.each([-1, 2.5, 1e12, '<img src=x onerror=alert(1)>', null])('ignores a tampered answer time (%s)', async (answerMs) => {
+    const { clock } = manualClock();
+    const bad = { ...clip, answerMs } as unknown as PublicClip;
+    await mountReplay(root, 'Ab3dE5gH', { api: fakeApi({ getClip: vi.fn(async () => bad) }), clock, reducedMotion: true });
+    expect($(root, 'caption').textContent).toBe("That's all it took.");
+    expect($(root, 'caption').children).toHaveLength(0);
+  });
+
+  it('says "under a second" for a very fast answer', async () => {
+    const { clock } = manualClock();
+    const fast = { ...clip, tone: 'kind' as const, answerMs: 640 };
+    await mountReplay(root, 'Ab3dE5gH', { api: fakeApi({ getClip: vi.fn(async () => fast) }), clock, reducedMotion: true });
+    expect($(root, 'caption').textContent).toBe('Claude answered this one in under a second.');
   });
 
   it('Skip jumps to the end, and Replay starts again', async () => {
@@ -460,7 +499,7 @@ describe('replay view', () => {
     async (tone) => {
       const { clock } = manualClock();
       await mountReplay(root, 'Ab3dE5gH', {
-        api: fakeApi({ getClip: vi.fn(async () => ({ ...clip, tone })) }),
+        api: fakeApi({ getClip: vi.fn(async () => ({ ...clip, tone, answerMs: 7_000 })) }),
         clock,
         reducedMotion: true,
       });
@@ -471,7 +510,7 @@ describe('replay view', () => {
       const c = CAPTIONS[tone];
       expect([...list.querySelectorAll(':scope > li')].map((li) => li.textContent)).toEqual([c.step1, c.step2, c.step3, c.step4]);
       // The end state as before: punchline, answer and after-part.
-      expect($(root, 'caption').textContent).toBe(c.end(7));
+      expect($(root, 'caption').textContent).toBe(c.end('7 seconds'));
       expect($(root, 'after').hidden).toBe(false);
       expect($(root, 'answer').textContent).toContain('boiling');
     },
@@ -523,9 +562,9 @@ describe('replay view', () => {
 
   it('uses the tone’s captions', async () => {
     const { clock } = manualClock();
-    const api = fakeApi({ getClip: vi.fn(async () => ({ ...clip, tone: 'kind' as const })) });
+    const api = fakeApi({ getClip: vi.fn(async () => ({ ...clip, tone: 'kind' as const, answerMs: 4_200 })) });
     await mountReplay(root, 'Ab3dE5gH', { api, clock, reducedMotion: true });
-    expect($(root, 'caption').textContent).toMatch(/^Claude answered this one in \d+ seconds\.$/);
+    expect($(root, 'caption').textContent).toBe('Claude answered this one in 4 seconds.');
   });
 
   it('explains a missing link, and other failures', async () => {

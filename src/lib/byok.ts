@@ -4,6 +4,7 @@
  * your own key"). The SDK loads only when someone uses this.
  */
 import { ANSWER_MODEL, answerRequest, answerText, type AnswerRequest } from '../shared/answer';
+import { measuredMs } from '../shared/clip';
 
 /**
  * The HintWise template's storage key name. Each *.hintwise.org app is its
@@ -56,20 +57,30 @@ export function byokError(err: unknown): ByokError {
   return new ByokError('other', 'Anthropic is busy right now. Try again in a minute.');
 }
 
+export interface OwnKeyAnswer {
+  answer: string;
+  model: string;
+  /** How long Anthropic took to answer, timed in this browser (the request only, not loading the SDK). */
+  answerMs?: number;
+}
+
 export async function askWithKey(
   apiKey: string,
   question: string,
   factory: ClientFactory = sdkClient,
-): Promise<{ answer: string; model: string }> {
+  nowMs: () => number = () => performance.now(),
+): Promise<OwnKeyAnswer> {
   const client = await factory(apiKey.trim());
   let message: unknown;
+  const askedAt = nowMs();
   try {
     message = await client.messages.create(answerRequest(question));
   } catch (err) {
     throw byokError(err);
   }
+  const answerMs = measuredMs(askedAt, nowMs());
   const t = answerText(message);
   if (t.refused) throw new ByokError('refused', 'Claude declined to answer this one, so no link was made.');
   if (!t.text) throw new ByokError('empty', 'Claude sent an empty answer. Please try again.');
-  return { answer: t.truncated ? `${t.text} …` : t.text, model: ANSWER_MODEL };
+  return { answer: t.truncated ? `${t.text} …` : t.text, model: ANSWER_MODEL, ...(answerMs === undefined ? {} : { answerMs }) };
 }

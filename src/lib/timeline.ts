@@ -15,7 +15,7 @@ export type ReplayEvent =
   | { at: number; type: 'send' }
   | { at: number; type: 'thinking' }
   | { at: number; type: 'answer'; text: string }
-  | { at: number; type: 'end'; elapsedMs: number };
+  | { at: number; type: 'end' };
 
 export const ADDRESS = 'claude.ai';
 
@@ -93,8 +93,8 @@ export function buildTimeline(question: string, answer: string): ReplayEvent[] {
   const streamed = typing(words(answer), answerStart, ANSWER_STREAMING);
   for (const f of streamed.frames) ev.push({ at: f.at, type: 'answer', text: f.text });
 
-  const end = streamed.end + 400;
-  ev.push({ at: end, type: 'end', elapsedMs: end });
+  // The end caption names the real answer time (tones.ts, punchline), not this scripted length.
+  ev.push({ at: streamed.end + 400, type: 'end' });
   return ev.sort((a, b) => a.at - b.at);
 }
 

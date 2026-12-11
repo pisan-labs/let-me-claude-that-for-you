@@ -88,7 +88,7 @@ question being asked and Claude's real answer arriving, in a few seconds.
 | 2 | "Step 2: type the question." | The cursor glides to the box and the question is typed |
 | 3 | "Step 3: press Enter." | The cursor clicks send, and the question becomes the user's message |
 | 4 | "Step 4: read the answer." | The stored answer streams in, word by word, rendered as Markdown |
-| 5 | "That took 11 seconds." (the real time) | The punchline, then four buttons: **Continue in Claude** (`claude.ai/new?q=`, the question filled in), **Open in the desktop app** (`claude://claude.ai/new?q=`), **Replay** and **Make your own** |
+| 5 | "That took 2 seconds." (the real time Claude took to answer, recorded when the link was made; D15) | The punchline, then four buttons: **Continue in Claude** (`claude.ai/new?q=`, the question filled in), **Open in the desktop app** (`claude://claude.ai/new?q=`), **Replay** and **Make your own** |
 
 - The answer is on the page, so there is no automatic redirect.
 - Typing and streaming speeds adapt to the length: the whole replay takes 8
@@ -182,7 +182,7 @@ Its costs:
 - the code;
 - the question and the answer;
 - the tone, the source (HintWise or own key) and the model;
-- the time it was made;
+- the time it was made, and how long Claude took to answer (from 11 Dec 2026);
 - the sha256 of the delete token.
 
 No IP address and no account are stored. Anyone with the link can read it.
@@ -376,6 +376,7 @@ the build, with the reason and how to undo each:
 | D12 | Per-link link previews (the question in the unfurl) are not built. All links share one static Open Graph card | Simpler and cheaper: no edge function on every view. Previews would also show the question to unfurl bots | Add an edge function on `/c/*` that reads the clip |
 | D13 | Links are kept until someone deletes them; there is no expiry | Like LMGTFY links, which last; storage is small | Add an expiry check in `read()` |
 | D14 | Referrer policy `strict-origin`, so claude.ai sees only the site, never a link's code | Privacy | netlify.toml |
+| D15 | The end caption names the real time Claude took (`answerMs`: the gateway call timed in the function, an own-key call timed in the browser, kept only as a whole number of ms from 0 to 180000). Links made before 11 Dec 2026 have no time, and their caption has no number ("That's all it took.") rather than the time the viewer watched, which is not Claude's time and is about 0 under reduced motion (asked by the owner on 11 Dec; this fallback chosen in the build, as the owner allowed) | The replay is scripted, so its length was not a real time | `src/shared/tones.ts`, `punchline` |
 
 ## Sources
 

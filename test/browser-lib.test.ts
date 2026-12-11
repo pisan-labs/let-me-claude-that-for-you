@@ -26,13 +26,27 @@ describe('own key', () => {
   it('asks with the shared request and reads the answer by block type', async () => {
     const c = client({ content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: 'Yes.' }], stop_reason: 'end_turn' });
     const factory = vi.fn(async () => c);
-    expect(await askWithKey(` ${KEY} `, 'Is water wet?', factory)).toEqual({ answer: 'Yes.', model: 'claude-haiku-5-5' });
+    const ms = [1_000.4, 2_870.9]; // two clock readings: before and after the request
+    expect(await askWithKey(` ${KEY} `, 'Is water wet?', factory, () => ms.shift()!)).toEqual({
+      answer: 'Yes.',
+      model: 'claude-haiku-5-5',
+      answerMs: 1_871,
+    });
     expect(factory).toHaveBeenCalledWith(KEY);
     expect(c.create.mock.calls[0][0]).toMatchObject({
       model: 'claude-haiku-5-5',
       thinking: { type: 'disabled' },
       messages: [{ role: 'user', content: 'Is water wet?' }],
     });
+  });
+
+  it('times the request with the real clock by default, and leaves out a time that is not sane', async () => {
+    const ok = { content: [{ type: 'text', text: 'Yes.' }], stop_reason: 'end_turn' };
+    const real = await askWithKey(KEY, 'q', async () => client(ok));
+    expect(Number.isInteger(real.answerMs)).toBe(true);
+    expect(real.answerMs).toBeGreaterThanOrEqual(0);
+    const ms = [5_000, 4_000]; // a clock that went backwards
+    expect(await askWithKey(KEY, 'q', async () => client(ok), () => ms.shift()!)).not.toHaveProperty('answerMs');
   });
 
   it('marks a truncated answer and refuses refusals and empty answers', async () => {

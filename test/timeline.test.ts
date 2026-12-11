@@ -58,10 +58,9 @@ describe('buildTimeline', () => {
     expect(t[t.length - 1].type).toBe('end');
   });
 
-  it('is sorted by time and reports its own length', () => {
+  it('is sorted by time, and its end carries no time of its own (the caption uses the real answer time)', () => {
     for (let i = 1; i < t.length; i++) expect(t[i].at).toBeGreaterThanOrEqual(t[i - 1].at);
-    const end = t[t.length - 1] as { at: number; elapsedMs: number };
-    expect(end.elapsedMs).toBe(end.at);
+    expect(t[t.length - 1]).toEqual({ at: t[t.length - 1].at, type: 'end' });
   });
 
   it('stays within about 15 s for the longest question and a long answer', () => {
@@ -88,7 +87,7 @@ describe('play', () => {
     { at: 100, type: 'compose', text: 'a' },
     { at: 200, type: 'compose', text: 'ab' },
     { at: 300, type: 'send' },
-    { at: 400, type: 'end', elapsedMs: 400 },
+    { at: 400, type: 'end' },
   ];
 
   it('applies events at their times and finishes', () => {

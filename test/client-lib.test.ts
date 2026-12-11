@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, makeApi } from '../src/lib/api';
 import { claudeUrl, clipPath, codeFromPath, desktopUrl } from '../src/lib/links';
-import { isCode, isTone } from '../src/shared/clip';
-import { CAPTIONS, secondsLabel } from '../src/shared/tones';
+import { isAnswerMs, isCode, isTone, MAX_ANSWER_MS, measuredMs, toPublic, type StoredClip } from '../src/shared/clip';
+import { CAPTIONS, punchline, timeWords } from '../src/shared/tones';
 
 describe('links', () => {
   it('fills the question into claude.ai and the desktop app, encoded', () => {
@@ -27,13 +27,66 @@ describe('links', () => {
 });
 
 describe('tones', () => {
-  it('has every caption for every tone, and a punchline with the seconds', () => {
+  it('has every caption for every tone, and a punchline with the time and one without', () => {
     for (const c of Object.values(CAPTIONS)) {
-      for (const k of ['label', 'hint', 'step1', 'step2', 'step3', 'step4', 'after'] as const) expect(c[k]).toBeTruthy();
-      expect(c.end(7)).toContain('7');
+      for (const k of ['label', 'hint', 'step1', 'step2', 'step3', 'step4', 'after', 'endUntimed'] as const) expect(c[k]).toBeTruthy();
+      expect(c.end('7 seconds')).toMatch(/7 seconds/i);
+      expect(c.endUntimed).not.toMatch(/\d/);
     }
-    expect(secondsLabel(10_400)).toBe(10);
-    expect(secondsLabel(100)).toBe(1);
+  });
+
+  it('says the answer time in whole seconds, with "under a second" below one', () => {
+    expect(timeWords(0)).toBe('under a second');
+    expect(timeWords(999)).toBe('under a second');
+    expect(timeWords(1_000)).toBe('1 second');
+    expect(timeWords(1_499)).toBe('1 second');
+    expect(timeWords(1_500)).toBe('2 seconds');
+    expect(timeWords(10_400)).toBe('10 seconds');
+  });
+
+  it('puts the real answer time in each tone, and no number when the link has none', () => {
+    expect(punchline(CAPTIONS.snarky, 2_340)).toBe('That took 2 seconds.');
+    expect(punchline(CAPTIONS.snarky, 400)).toBe('That took under a second.');
+    expect(punchline(CAPTIONS.kind, 1_200)).toBe('Claude answered this one in 1 second.');
+    expect(punchline(CAPTIONS.teach, 6_700)).toBe('7 seconds, start to finish.');
+    expect(punchline(CAPTIONS.teach, 10)).toBe('Under a second, start to finish.');
+    expect(punchline(CAPTIONS.snarky, undefined)).toBe("That's all it took.");
+    expect(punchline(CAPTIONS.kind, undefined)).toBe("That's all there is to it.");
+    expect(punchline(CAPTIONS.teach, undefined)).toBe("That's it, start to finish.");
+  });
+});
+
+describe('answer time', () => {
+  it('accepts only a whole number of milliseconds from 0 to the cap', () => {
+    expect(isAnswerMs(0)).toBe(true);
+    expect(isAnswerMs(2_340)).toBe(true);
+    expect(isAnswerMs(MAX_ANSWER_MS)).toBe(true);
+    for (const bad of [-1, 1.5, MAX_ANSWER_MS + 1, NaN, Infinity, '2340', null, undefined, {}]) expect(isAnswerMs(bad)).toBe(false);
+  });
+
+  it('measures between two readings, rounded, or gives nothing for a clock gone wrong', () => {
+    expect(measuredMs(100.2, 2_440.6)).toBe(2_340);
+    expect(measuredMs(500, 400)).toBeUndefined();
+    expect(measuredMs(0, MAX_ANSWER_MS + 1)).toBeUndefined();
+  });
+
+  it('keeps a sane stored time in the public part and drops a tampered one', () => {
+    const base: StoredClip = {
+      v: 1,
+      code: 'Ab3dE5gH',
+      question: 'q?',
+      answer: 'a',
+      tone: 'snarky',
+      source: 'hintwise',
+      model: 'm',
+      createdAt: '2026-12-11T00:00:00.000Z',
+      deleteHash: 'h',
+    };
+    expect(toPublic({ ...base, answerMs: 2_340 }).answerMs).toBe(2_340);
+    expect(toPublic(base)).not.toHaveProperty('answerMs');
+    for (const bad of ['<b>9</b>', -5, 1e12, 2.5]) {
+      expect(toPublic({ ...base, answerMs: bad as unknown as number })).not.toHaveProperty('answerMs');
+    }
   });
 });
 

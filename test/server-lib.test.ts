@@ -49,6 +49,10 @@ describe('stores', () => {
     expect(isStoredClip({ ...clip, v: 2 })).toBe(false);
     expect(isStoredClip({ ...clip, tone: 'rude' })).toBe(false);
     expect(isStoredClip({ ...clip, source: 'other' })).toBe(false);
+    // The answer time is optional and checked on the way out (toPublic): with or without one, or a
+    // tampered one, the link still plays.
+    expect(isStoredClip({ ...clip, answerMs: 2_340 })).toBe(true);
+    expect(isStoredClip({ ...clip, answerMs: 'x' })).toBe(true);
     expect(isStoredClip(null)).toBe(false);
     expect(isStoredClip('x')).toBe(false);
   });

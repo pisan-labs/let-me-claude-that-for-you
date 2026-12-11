@@ -18,8 +18,8 @@ export const PUBLIC_ANON_KEY =
 export const MIN_APP_KEY_CHARS = 32;
 /**
  * Used only when the caller names no time. The handler passes what is left
- * of its budget (handler.ts, FUNCTION_BUDGET_MS): 9 s, less siteverify's
- * 3 s at most, less 1 s kept for the store. RLM.4.
+ * of its budget (handler.ts, FUNCTION_BUDGET_MS, 9 s by default), less
+ * siteverify's 3 s at most, less 1 s kept for the store. RLM.4.
  */
 export const GATEWAY_TIMEOUT_MS = 5_000;
 

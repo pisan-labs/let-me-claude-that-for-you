@@ -1,5 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FUNCTION_BUDGET_MS, handle, MAX_BODY_BYTES, MIN_GATEWAY_MS, pathCode, STORE_RESERVE_MS, type Deps } from '../netlify/functions/lib/handler';
+import {
+  DEFAULT_FUNCTION_BUDGET_MS,
+  functionBudgetMs,
+  handle,
+  MAX_BODY_BYTES,
+  MAX_FUNCTION_BUDGET_MS,
+  MIN_FUNCTION_BUDGET_MS,
+  MIN_GATEWAY_MS,
+  pathCode,
+  STORE_RESERVE_MS,
+  type Deps,
+} from '../netlify/functions/lib/handler';
+import { SITEVERIFY_TIMEOUT_MS } from '../netlify/functions/lib/turnstile';
+import { MAX_ANSWER_MS } from '../src/shared/clip';
 import { fakeProvider, type AnswerProvider, type AnswerResult } from '../netlify/functions/lib/provider';
 import { MemoryStore } from '../netlify/functions/lib/store';
 import { noBotCheck } from '../netlify/functions/lib/turnstile';
@@ -142,7 +155,7 @@ describe('POST /api/clips', () => {
   });
 
   it('gives the paid call only the time left in the function budget (RLM.4)', async () => {
-    expect(FUNCTION_BUDGET_MS).toBeLessThan(10_000);
+    expect(DEFAULT_FUNCTION_BUDGET_MS).toBeLessThan(10_000);
     let t = 0;
     const p = provider({ kind: 'ok', text: 'a', model: 'm', truncated: false });
     const d = deps({
@@ -154,13 +167,13 @@ describe('POST /api/clips', () => {
       },
     });
     expect((await handle(post({ question: 'q?' }), undefined, d)).status).toBe(201);
-    expect(p.answer).toHaveBeenCalledWith('q?', { timeoutMs: FUNCTION_BUDGET_MS - 3_000 - STORE_RESERVE_MS });
+    expect(p.answer).toHaveBeenCalledWith('q?', { timeoutMs: DEFAULT_FUNCTION_BUDGET_MS - 3_000 - STORE_RESERVE_MS });
   });
 
   it('pays for no answer when too little time is left (RLM.4)', async () => {
     let t = 0;
     const p = provider({ kind: 'ok', text: 'a', model: 'm', truncated: false });
-    const late = FUNCTION_BUDGET_MS - STORE_RESERVE_MS - MIN_GATEWAY_MS + 1;
+    const late = DEFAULT_FUNCTION_BUDGET_MS - STORE_RESERVE_MS - MIN_GATEWAY_MS + 1;
     const d = deps({ provider: p, clockMs: () => t, botCheck: async () => ((t += late), true) });
     const res = await handle(post({ question: 'q?' }), undefined, d);
     expect(res.status).toBe(503);
@@ -172,6 +185,54 @@ describe('POST /api/clips', () => {
     const d2 = deps({ provider: p, clockMs: () => t, botCheck: async () => ((t += late - 1), true) });
     expect((await handle(post({ question: 'q?' }), undefined, d2)).status).toBe(201);
     expect(p.answer).toHaveBeenCalledWith('q?', { timeoutMs: MIN_GATEWAY_MS });
+  });
+
+  it.each([
+    [undefined, 9_000, 5_000],
+    [9_000, 9_000, 5_000],
+    [24_000, 24_000, 20_000],
+  ])('splits a budget of %s ms: siteverify at most 3 s, 1 s for the store, the rest to the gateway', async (budgetMs, budget, gateway) => {
+    let t = 0;
+    const p = provider({ kind: 'ok', text: 'a', model: 'm', truncated: false });
+    const d = deps({ provider: p, budgetMs, clockMs: () => t, botCheck: async () => ((t += SITEVERIFY_TIMEOUT_MS), true) });
+    expect((await handle(post({ question: 'q?' }), undefined, d)).status).toBe(201);
+    expect(p.answer).toHaveBeenCalledWith('q?', { timeoutMs: gateway });
+    expect(gateway).toBe(budget - SITEVERIFY_TIMEOUT_MS - STORE_RESERVE_MS);
+    // The same 2 s floor applies at any budget.
+    t = 0;
+    const late = budget - STORE_RESERVE_MS - MIN_GATEWAY_MS + 1;
+    const p2 = provider({ kind: 'ok', text: 'a', model: 'm', truncated: false });
+    const d2 = deps({ provider: p2, budgetMs, clockMs: () => t, botCheck: async () => ((t += late), true) });
+    expect((await (await handle(post({ question: 'q?' }), undefined, d2)).json()).error).toBe('busy');
+    expect(p2.answer).not.toHaveBeenCalled();
+  });
+
+  it('records how long the gateway took to answer, and stores it with the link', async () => {
+    let t = 1_000;
+    const p: AnswerProvider = {
+      answer: vi.fn(async () => {
+        t += 2_340;
+        return { kind: 'ok', text: 'a', model: 'm', truncated: false } as const;
+      }),
+    };
+    const d = deps({ provider: p, clockMs: () => t, botCheck: async () => ((t += 500), true) });
+    expect((await handle(post({ question: 'q?' }), undefined, d)).status).toBe(201);
+    expect(d.store.clips.get('Code0000')?.answerMs).toBe(2_340);
+    const read = await handle(new Request('http://x/api/clips/Code0000'), 'Code0000', d);
+    expect((await read.json()).answerMs).toBe(2_340);
+  });
+
+  it('stores no answer time when the clock gives no sane one', async () => {
+    let t = 10_000;
+    const p: AnswerProvider = {
+      answer: vi.fn(async () => {
+        t -= 5; // a clock that went backwards
+        return { kind: 'ok', text: 'a', model: 'm', truncated: false } as const;
+      }),
+    };
+    const d = deps({ provider: p, clockMs: () => t });
+    await handle(post({ question: 'q?' }), undefined, d);
+    expect(d.store.clips.get('Code0000')).not.toHaveProperty('answerMs');
   });
 
   it('reads the store before the paid call, so a store failure costs nothing (RLM.4)', async () => {
@@ -218,6 +279,46 @@ describe('POST /api/clips with the creator\'s own key', () => {
   it('still needs the bot check', async () => {
     expect((await handle(post(byok), undefined, deps({ botCheck: async () => false }))).status).toBe(403);
   });
+
+  it("keeps the browser's answer time when it is a sane whole number, and drops any other", async () => {
+    const ok = deps({ provider: null });
+    await handle(post({ ...byok, answerMs: 3_210 }), undefined, ok);
+    expect(ok.store.clips.get('Code0000')?.answerMs).toBe(3_210);
+    for (const bad of [-1, 1.5, MAX_ANSWER_MS + 1, '3210', '<img src=x>', null, 1e308]) {
+      const d = deps({ provider: null });
+      expect((await handle(post({ ...byok, answerMs: bad }), undefined, d)).status).toBe(201);
+      expect(d.store.clips.get('Code0000')).not.toHaveProperty('answerMs');
+    }
+    const none = deps({ provider: null });
+    await handle(post(byok), undefined, none);
+    expect(none.store.clips.get('Code0000')).not.toHaveProperty('answerMs');
+  });
+});
+
+describe('functionBudgetMs (FUNCTION_BUDGET_MS)', () => {
+  it('gives the default when the variable is absent or empty, without a warning', () => {
+    const warn = vi.fn();
+    expect(functionBudgetMs(undefined, warn)).toBe(9_000);
+    expect(functionBudgetMs('', warn)).toBe(9_000);
+    expect(functionBudgetMs('   ', warn)).toBe(9_000);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('takes a whole number of milliseconds within the range', () => {
+    expect(functionBudgetMs('24000')).toBe(24_000);
+    expect(functionBudgetMs(' 9000 ')).toBe(9_000);
+    expect(functionBudgetMs(String(MIN_FUNCTION_BUDGET_MS))).toBe(3_000);
+    expect(functionBudgetMs(String(MAX_FUNCTION_BUDGET_MS))).toBe(25_000);
+  });
+
+  it('ignores an invalid or out-of-range value: the default, with a warning, never a clamp', () => {
+    for (const raw of ['abc', '24s', '24 000', '24_000', '2.4e4', '24000.5', '-9000', '0x5DC0', '2999', '25001', '60000', '9999999999']) {
+      const warn = vi.fn();
+      expect(functionBudgetMs(raw, warn)).toBe(DEFAULT_FUNCTION_BUDGET_MS);
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^FUNCTION_BUDGET_MS ignored/));
+    }
+    expect(functionBudgetMs('60000')).toBe(DEFAULT_FUNCTION_BUDGET_MS);
+  });
 });
 
 describe('pathCode', () => {
@@ -251,6 +352,18 @@ describe('GET and DELETE /api/clips/<code>', () => {
     expect(body).not.toHaveProperty('deleteHash');
     expect(body).not.toHaveProperty('v');
     expect(body).toMatchObject({ code: 'Code0000', question: 'q?', tone: 'snarky' });
+  });
+
+  it('still serves a link stored before answer times were kept, with no time', async () => {
+    const d = deps();
+    const old = await seed();
+    delete old.answerMs; // the stored format before 11 Dec 2026
+    await d.store.put('OldClip0', { ...old, code: 'OldClip0' });
+    const res = await handle(new Request('http://x/api/clips/OldClip0'), 'OldClip0', d);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({ code: 'OldClip0', question: 'seed?' });
+    expect(body).not.toHaveProperty('answerMs');
   });
 
   it('answers 404 for a missing or malformed code', async () => {

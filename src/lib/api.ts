@@ -27,6 +27,8 @@ export interface CreateInput {
   source?: 'byok';
   answer?: string;
   model?: string;
+  /** How long Anthropic took, timed in the browser; the function keeps it only if it is sane. */
+  answerMs?: number;
 }
 
 export interface Api {

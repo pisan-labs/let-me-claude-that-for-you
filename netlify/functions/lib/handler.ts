@@ -7,7 +7,7 @@
  *   DELETE /api/clips/<code>   delete it, with the token given at creation
  */
 import { ANSWER_MODEL } from '../../../src/shared/answer';
-import { isCode, isTone, toPublic, type Source, type StoredClip } from '../../../src/shared/clip';
+import { isAnswerMs, isCode, isTone, measuredMs, toPublic, type Source, type StoredClip } from '../../../src/shared/clip';
 import { checkQuestion, cleanText, MAX_ANSWER_CHARS } from '../../../src/shared/text';
 import type { AnswerProvider } from './provider';
 import type { ClipStore } from './store';
@@ -22,17 +22,23 @@ export interface Deps {
   randomCode: () => string;
   randomToken: () => string;
   sha256Hex: (s: string) => Promise<string>;
-  /** Milliseconds, for the time budget; Date.now when unset. */
+  /** Milliseconds, for the time budget and the answer time; Date.now when unset. */
   clockMs?: () => number;
+  /** The time a POST may take, from functionBudgetMs(FUNCTION_BUDGET_MS); DEFAULT_FUNCTION_BUDGET_MS when unset. */
+  budgetMs?: number;
 }
 
 export const MAX_BODY_BYTES = 40_000;
 /**
- * The time a POST may take. Netlify stops a synchronous function at 10 s by
- * default (Netlify docs, Functions, "Synchronous functions"); DEPLOY.md, live
- * check step 6, times the first real call against it. RLM.4.
+ * The time a POST may take when FUNCTION_BUDGET_MS is not set. Netlify stops
+ * a synchronous function at 10 s by default (Netlify docs, Functions,
+ * "Synchronous functions"); DEPLOY.md, live check step 6, times the first
+ * real call against it. RLM.4.
  */
-export const FUNCTION_BUDGET_MS = 9_000;
+export const DEFAULT_FUNCTION_BUDGET_MS = 9_000;
+/** The budgets FUNCTION_BUDGET_MS may set. 25 s stays under a raised 26 s Netlify limit. */
+export const MIN_FUNCTION_BUDGET_MS = 3_000;
+export const MAX_FUNCTION_BUDGET_MS = 25_000;
 /** Kept back from the paid call for storing the link and answering. */
 export const STORE_RESERVE_MS = 1_000;
 /** Below this, the paid call is not started: it would time out and still be charged. */
@@ -40,6 +46,24 @@ export const MIN_GATEWAY_MS = 2_000;
 /** Own-key answers must name the model the browser was told to use. */
 export const BYOK_MODELS: readonly string[] = [ANSWER_MODEL];
 const CODE_ATTEMPTS = 5;
+
+/**
+ * The budget from the site's FUNCTION_BUDGET_MS, read on every request. Unset
+ * or empty gives the default. A value that is not a whole number of
+ * milliseconds from MIN to MAX_FUNCTION_BUDGET_MS is ignored (the default,
+ * not a clamp, with a warning in the function log): a mistyped or too large
+ * value must not outrun Netlify's limit.
+ */
+export function functionBudgetMs(raw: string | undefined, warn: (message: string) => void = () => undefined): number {
+  const text = raw?.trim() ?? '';
+  if (!text) return DEFAULT_FUNCTION_BUDGET_MS;
+  const ms = /^\d{1,6}$/.test(text) ? Number(text) : NaN;
+  if (ms >= MIN_FUNCTION_BUDGET_MS && ms <= MAX_FUNCTION_BUDGET_MS) return ms;
+  warn(
+    `FUNCTION_BUDGET_MS ignored: not a whole number from ${MIN_FUNCTION_BUDGET_MS} to ${MAX_FUNCTION_BUDGET_MS}; using ${DEFAULT_FUNCTION_BUDGET_MS}`,
+  );
+  return DEFAULT_FUNCTION_BUDGET_MS;
+}
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -93,7 +117,15 @@ async function create(req: Request, deps: Deps): Promise<Response> {
   const started = clock();
   const raw = await req.text();
   if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) return fail(413, 'too-large', 'That request is too large.');
-  let body: { question?: unknown; tone?: unknown; source?: unknown; answer?: unknown; model?: unknown; turnstileToken?: unknown };
+  let body: {
+    question?: unknown;
+    tone?: unknown;
+    source?: unknown;
+    answer?: unknown;
+    model?: unknown;
+    answerMs?: unknown;
+    turnstileToken?: unknown;
+  };
   try {
     body = JSON.parse(raw) as typeof body;
   } catch {
@@ -134,15 +166,21 @@ async function create(req: Request, deps: Deps): Promise<Response> {
   let text: string;
   let model: string;
   let truncated = false;
+  let answerMs: number | undefined;
   if (source === 'byok') {
     text = body.answer as string;
     model = body.model as string;
+    // Measured in the creator's browser: kept only when it is a sane whole number, else the link has no time.
+    answerMs = isAnswerMs(body.answerMs) ? body.answerMs : undefined;
   } else {
-    const timeoutMs = FUNCTION_BUDGET_MS - STORE_RESERVE_MS - (clock() - started);
+    const budgetMs = deps.budgetMs ?? DEFAULT_FUNCTION_BUDGET_MS;
+    const timeoutMs = budgetMs - STORE_RESERVE_MS - (clock() - started);
     if (timeoutMs < MIN_GATEWAY_MS) {
       return fail(503, 'busy', 'The site is slow right now, so Claude was not asked. Please try again in a minute.');
     }
+    const askedAt = clock();
     const result = await deps.provider!.answer(q.question, { timeoutMs });
+    answerMs = measuredMs(askedAt, clock());
     switch (result.kind) {
       case 'cap':
         return fail(429, 'cap', 'The free answers are used up for now.', { scope: result.scope, resetsAt: result.resetsAt });
@@ -172,6 +210,7 @@ async function create(req: Request, deps: Deps): Promise<Response> {
     source,
     model,
     createdAt: deps.now().toISOString(),
+    ...(answerMs === undefined ? {} : { answerMs }),
     deleteHash: await deps.sha256Hex(deleteToken),
   };
   await deps.store.put(newCode, clip);

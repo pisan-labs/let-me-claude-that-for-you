@@ -13,6 +13,7 @@ const clip = {
   source: 'hintwise',
   model: 'claude-haiku-5-5',
   createdAt: '2026-12-10T11:00:00.000Z',
+  answerMs: 2_340,
 };
 
 const KEY = 'sk-ant-api03-' + 'a'.repeat(40);
@@ -74,7 +75,8 @@ test('make a link, open it, watch the replay, hand off to Claude', async ({ page
   await expect(page.locator('.caption')).toHaveText('Step 1: open Claude.');
   await expect(page.locator('.msg.user')).toHaveText('How do I boil an egg?', { timeout: 10_000 });
   await expect(page.locator('.md strong')).toHaveText('boiling', { timeout: 15_000 });
-  await expect(page.locator('.caption')).toHaveText(/^That took \d+ seconds\.$/, { timeout: 15_000 });
+  // The real answer time, not the replay's length.
+  await expect(page.locator('.caption')).toHaveText('That took 2 seconds.', { timeout: 15_000 });
 
   const cont = page.getByRole('link', { name: 'Continue in Claude' });
   await expect(cont).toHaveAttribute('href', 'https://claude.ai/new?q=How%20do%20I%20boil%20an%20egg%3F');
@@ -123,6 +125,7 @@ test('own key: the browser asks Anthropic, then the link stores that answer', as
     source: 'byok',
     answer: 'Press **Shift+Command+3**.',
     model: 'claude-haiku-5-5',
+    answerMs: expect.any(Number),
   });
   // The key was not remembered: the box was not ticked.
   expect(await page.evaluate(() => localStorage.getItem('hintwise.anthropicKey'))).toBeNull();
@@ -143,7 +146,17 @@ test('Skip shows the answer at once', async ({ page }) => {
   await page.goto(`/c/${clip.code}`);
   await page.getByRole('button', { name: 'Skip to the answer' }).click();
   await expect(page.locator('.md')).toContainText('Cool it in cold water.');
+  await expect(page.locator('.caption')).toHaveText('That took 2 seconds.');
   await expect(page.getByRole('button', { name: 'Replay' })).toBeVisible();
+});
+
+test('a link made before answer times were kept claims no number', async ({ page }) => {
+  const old: Record<string, unknown> = { ...clip };
+  delete old.answerMs;
+  await page.route(`**/api/clips/${clip.code}`, (route) => route.fulfill({ json: old }));
+  await page.goto(`/c/${clip.code}`);
+  await page.getByRole('button', { name: 'Skip to the answer' }).click();
+  await expect(page.locator('.caption')).toHaveText("That's all it took.");
 });
 
 test('reduced motion shows the end without animation', async ({ page }) => {
