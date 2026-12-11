@@ -8,6 +8,11 @@
   # (claude-built-apps platform/supabase.json). Its secret goes in the site's
   # environment as TURNSTILE_SECRET (DEPLOY.md).
   VITE_TURNSTILE_SITE_KEY = "0x4AAAAAAF7YqIR2_9E_hu1x"
+  # Public by design (claude-built-apps platform/supabase.json): the HintWise
+  # sign-in for the admin page (/admin). The anon key reaches only what row
+  # level security allows; the public pages never load the Supabase client.
+  VITE_SUPABASE_URL = "https://auth.hintwise.org"
+  VITE_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFya3R4bHJseWNlZmZ5b3pkd2hxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY4ODEwMTAsImV4cCI6MjA5MjQ1NzAxMH0.Vuku-irT3kAHZYibK23q6dpyOEqV_Eg5zB78I3dyshE"
 
 # `netlify dev` only: Cloudflare refuses the platform key on localhost (error
 # 110200), so no widget locally. With LLM_PROVIDER=fake and no TURNSTILE_SECRET
@@ -33,7 +38,13 @@
   to = "/index.html"
   status = 200
 
-# The full Content-Security-Policy is a <meta> tag in the built page (csp.ts);
+# The admin panel: its own page, admin.html (vite.config.ts builds both).
+[[redirects]]
+  from = "/admin"
+  to = "/admin.html"
+  status = 200
+
+# The full Content-Security-Policy is a <meta> tag in each built page (csp.ts);
 # frame-ancestors only works as a header.
 [[headers]]
   for = "/*"
@@ -47,6 +58,22 @@
 # Links are people's questions: keep them out of search engines.
 [[headers]]
   for = "/c/*"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+
+# The admin page and its API: never in search engines.
+[[headers]]
+  for = "/admin"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+  for = "/admin.html"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+  for = "/api/admin/*"
   [headers.values]
     X-Robots-Tag = "noindex"
 

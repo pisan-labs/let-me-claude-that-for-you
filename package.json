@@ -23,6 +23,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.19.0",
     "@netlify/blobs": "^11.1.12",
+    "@supabase/supabase-js": "^2.119.2",
     "dompurify": "^3.5.1",
     "marked": "^18.4.1"
   },

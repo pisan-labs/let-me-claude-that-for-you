@@ -6,7 +6,7 @@ import { isInvisible } from '../src/shared/text';
 // The app strips invisible characters from what people send; its own source
 // must not hold any either. Tests build such characters from code points
 // (String.fromCodePoint), never as literals.
-const ROOTS = ['src', 'test', 'netlify', 'e2e', 'index.html'];
+const ROOTS = ['src', 'test', 'netlify', 'e2e', 'index.html', 'admin.html'];
 const EXT = /\.(ts|mts|js|html|css|md)$/;
 
 function files(path: string): string[] {

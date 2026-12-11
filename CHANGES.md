@@ -45,3 +45,7 @@
 2026-12-10 [fix] Acceptance F1: `netlify dev` gets an empty Turnstile site key ([context.dev.environment]), so a link can be made on localhost with the fake provider; production keeps the platform key. README says to install the Netlify CLI on its own.
 
 2026-12-10 [fix] Acceptance F2: with reduced motion, the replay also lists the tone's four step captions as an ordered list ("The steps") above the end state.
+
+2026-12-11 [code] Admin panel at /admin (owner: "1A 2 yes 3 yes"): HintWise sign-in, admins only (session via Auth, admin via credits-grant, checked per request), every link newest first with search and in-page-confirmed delete; privacy line; own CSP for the admin page only.
+
+2026-12-11 [fix] Admin review round 1: admin only on credits-grant's own 200 answer for the signed-in email (RAP.1), default deny (RAP.2), Blobs calls within the budget and store errors as JSON 503 (RAP.3), no /admin in robots.txt (RAP.5), DEPLOY note on "Delete my account" (RAP.6).
