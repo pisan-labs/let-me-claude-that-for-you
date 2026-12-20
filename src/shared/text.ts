@@ -18,8 +18,14 @@ export const MAX_ANSWER_CHARS = 8000;
  * - zero-width characters U+200B, U+200C, U+2060 and U+FEFF, and the
  *   invisible operators U+2061 to U+2064;
  * - the soft hyphen U+00AD, the combining grapheme joiner U+034F, the Hangul
- *   fillers U+115F, U+1160 and U+3164, the Mongolian vowel separator U+180E,
- *   and the interlinear annotation characters U+FFF9 to U+FFFB;
+ *   fillers U+115F, U+1160, U+3164 and U+FFA0, the Mongolian vowel separator
+ *   U+180E, and the interlinear annotation characters U+FFF9 to U+FFFB;
+ * - the deprecated format characters U+206A to U+206F, the Mongolian free
+ *   variation selectors U+180B to U+180D and U+180F, the Khmer inherent vowels
+ *   U+17B4 and U+17B5, the musical symbol format controls U+1D173 to U+1D17A,
+ *   and the shorthand format controls U+1BCA0 to U+1BCA3 (TR-lmct-7). With
+ *   these, every assigned default-ignorable code point is here, but for the
+ *   two cases below;
  * - C0 and C1 control characters other than tab and newline.
  *
  * Two more are removed only where they do not belong (cleanText): the
@@ -40,6 +46,13 @@ const INVISIBLE_RANGES: readonly (readonly [number, number])[] = [
   [0x115f, 0x1160], // Hangul choseong and jungseong fillers
   [0x3164, 0x3164], // Hangul filler
   [0x180e, 0x180e], // Mongolian vowel separator
+  [0xffa0, 0xffa0], // halfwidth Hangul filler
+  [0x206a, 0x206f], // deprecated format characters
+  [0x180b, 0x180d], // Mongolian free variation selectors one to three
+  [0x180f, 0x180f], // Mongolian free variation selector four
+  [0x17b4, 0x17b5], // Khmer inherent vowels
+  [0x1d173, 0x1d17a], // musical symbol format controls
+  [0x1bca0, 0x1bca3], // shorthand format controls
   [0xfff9, 0xfffb], // interlinear annotation anchor, separator, terminator
   [0x00, 0x08], // C0 controls before tab
   [0x0b, 0x1f], // C0 controls after newline
@@ -52,9 +65,11 @@ export function isInvisible(codePoint: number): boolean {
 
 const ZWJ = 0x200d;
 const isSelector = (cp: number) => cp >= 0xfe00 && cp <= 0xfe0f;
+/** Text and emoji presentation selectors, VS15 and VS16. */
+const isPresentation = (cp: number) => cp === 0xfe0e || cp === 0xfe0f;
+const EMOJI = /^\p{Emoji}$/u;
 const PICTOGRAPH = /^\p{Extended_Pictographic}$/u;
 const MODIFIER = /^\p{Emoji_Modifier}$/u;
-const SPACE = /^\s$/u;
 
 /** A character an emoji ZWJ sequence joins after: an emoji, a skin tone, or VS16. */
 function endsEmoji(ch: string): boolean {
@@ -68,13 +83,16 @@ export interface Cleaned {
 }
 
 /**
- * Removes the invisible characters above. The zero-width joiner stays only
- * between an emoji and the next emoji (so a family emoji stays whole), and a
- * variation selector stays only as the one selector right after a visible
- * character (so a run of them cannot carry bytes). RLM.7.
+ * Removes the invisible characters above, wherever they are, and nothing
+ * else: no trimming or normalisation, so it can clean one text node of a
+ * rendered page (RLM.2-1). The zero-width joiner stays only between an emoji
+ * and the next emoji (so a family emoji stays whole). A variation selector
+ * stays only when it is VS15 or VS16 right after an emoji (so a heart can ask
+ * for its emoji form): U+FE00 to U+FE0D, one after each letter, would carry
+ * 4 bits a letter (RLM.2-2); this leaves at most one choice per emoji. RLM.7.
  */
-export function cleanText(raw: string): Cleaned {
-  const chars = [...raw.normalize('NFC').replace(/\r\n?/g, '\n')];
+export function stripInvisible(raw: string): Cleaned {
+  const chars = [...raw];
   let removed = 0;
   let text = '';
   let last = ''; // the last character kept
@@ -82,7 +100,7 @@ export function cleanText(raw: string): Cleaned {
     const cp = ch.codePointAt(0) ?? 0;
     let keep: boolean;
     if (cp === ZWJ) keep = endsEmoji(last) && PICTOGRAPH.test(chars[i + 1] ?? '');
-    else if (isSelector(cp)) keep = last !== '' && !isSelector(last.codePointAt(0) ?? 0) && !SPACE.test(last);
+    else if (isSelector(cp)) keep = isPresentation(cp) && EMOJI.test(last);
     else keep = !isInvisible(cp);
     if (keep) {
       text += ch;
@@ -91,6 +109,12 @@ export function cleanText(raw: string): Cleaned {
       removed += 1;
     }
   });
+  return { text, removed };
+}
+
+/** stripInvisible on NFC text with LF line ends, trimmed: for what people type and send. */
+export function cleanText(raw: string): Cleaned {
+  const { text, removed } = stripInvisible(raw.normalize('NFC').replace(/\r\n?/g, '\n'));
   return { text: text.trim(), removed };
 }
 

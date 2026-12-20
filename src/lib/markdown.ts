@@ -9,6 +9,7 @@
  */
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
+import { stripInvisible } from '../shared/text';
 
 /**
  * How a link reads in an answer: the address alone when the link's text is
@@ -64,7 +65,7 @@ const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;'
 
 /** The answer as escaped text, line breaks kept: no Markdown, no markup. */
 export function plainHtml(text: string): string {
-  return `<p>${text.replace(/[&<>"']/g, (c) => ESCAPES[c]).replace(/\n/g, '<br>')}</p>`;
+  return `<p>${stripInvisible(text).text.replace(/[&<>"']/g, (c) => ESCAPES[c]).replace(/\n/g, '<br>')}</p>`;
 }
 
 export function renderMarkdown(md: string): string {
@@ -81,6 +82,14 @@ export function renderMarkdown(md: string): string {
   box.innerHTML = clean;
   for (const a of [...box.content.querySelectorAll('a')]) {
     a.replaceWith(document.createTextNode(linkText(a.textContent ?? '', a.getAttribute('href') ?? '')));
+  }
+  // marked and the HTML parser decode entities after the function cleaned the
+  // answer, so `&#x202E;` or `&#xE0041;` would put back what it removed
+  // (RLM.2-1). Clean every text node, link text and addresses included.
+  const walker = document.createTreeWalker(box.content, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node as Text;
+    text.data = stripInvisible(text.data).text;
   }
   return box.innerHTML;
 }

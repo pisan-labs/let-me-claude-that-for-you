@@ -58,6 +58,30 @@ describe('renderMarkdown', () => {
     expect(js).not.toContain('javascript');
   });
 
+  it('removes invisible characters that entities put back, in text and in a shown address (RLM.2-1)', () => {
+    const text = (html: string) => {
+      const box = document.createElement('div');
+      box.innerHTML = html;
+      return (box.textContent ?? '').trim();
+    };
+    expect(text(renderMarkdown('abc&#xE0041;'))).toBe('abc');
+    expect(text(renderMarkdown('[a](https://e.example/&#x202E;moc.elgoog)'))).toBe('a (https://e.example/moc.elgoog)');
+    // Other forms of the same input: decimal and named entities, link text, raw HTML, code.
+    expect(text(renderMarkdown('abc&#917569;def&shy;g&zwnj;h'))).toBe('abcdefgh');
+    expect(text(renderMarkdown('[go&#x202E;elgoog](https://e.example)'))).toBe('goelgoog (https://e.example)');
+    expect(text(renderMarkdown('<a href="https://e.example/&#x2066;x">y&#xFE01;</a>'))).toBe('y (https://e.example/x)');
+    expect(text(renderMarkdown('`a&#x200B;b`'))).toBe('a&#x200B;b'); // shown as typed, nothing decoded
+    expect(text(renderMarkdown('    c\u202Ed'))).toBe('cd'); // a raw one in a code block
+    // The plain-text fallback is cleaned too.
+    expect(text(renderMarkdown('- '.repeat(40) + 'x\u202Ey'))).toContain('xy');
+  });
+
+  it('keeps visible entities, emoji selectors and joiners as they were', () => {
+    const box = document.createElement('div');
+    box.innerHTML = renderMarkdown('Tom &amp; Jerry &#x41; ❤&#xFE0F; 👨\u200D👩\u200D👧 [a](https://e.example/q?x=1&amp;y=2)');
+    expect(box.textContent?.trim()).toBe('Tom & Jerry A ❤️ 👨\u200D👩\u200D👧 a (https://e.example/q?x=1&y=2)');
+  });
+
   it('keeps any text an answer puts in the address as text, not markup', () => {
     const html = renderMarkdown('[x](https://evil.example/"><b>y</b>)');
     const box = document.createElement('div');
