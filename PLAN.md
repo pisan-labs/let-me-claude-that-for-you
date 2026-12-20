@@ -305,13 +305,23 @@ This is about six build days; an estimate, not a measurement.
     variation selectors supplement, the direction marks, the invisible
     operators, the soft hyphen, the combining grapheme joiner, the Hangul
     fillers, the Mongolian vowel separator and the interlinear annotation
-    characters; the zero-width joiner stays inside emoji sequences, and one
-    variation selector may follow a character (`src/shared/text.ts` lists
-    them all);
+    characters. Since the invisible-characters fix (20 Dec; RLM.2-2,
+    TR-lmct-7, RIC.1) every default-ignorable code point, assigned or not:
+    the whole blocks U+E0000 to U+E0FFF, U+2060 to U+206F and U+FFF0 to
+    U+FFFB, the halfwidth Hangul filler U+FFA0, the Mongolian free variation
+    selectors, the Khmer inherent vowels U+17B4 and U+17B5, and the musical
+    and shorthand format controls. The zero-width joiner stays inside emoji
+    sequences; the variation selectors U+FE00 to U+FE0D are always removed,
+    and VS15/VS16 (U+FE0E, U+FE0F) stay only right after an emoji
+    (`src/shared/text.ts` lists them all);
+  - cleans a stored question again whenever a link is read, so a link made
+    under an older rule is cleaned too (RIC.2), and cleans an answer again in
+    the browser as it is rendered, after marked and the HTML parser have
+    decoded its entities (D18);
   - shows the whole question before the handoff;
   - never submits for the recipient.
 - **Markdown.** Answers are rendered with marked, then sanitised with
-  DOMPurify. Links in answers are not clickable: each one is shown as plain
+  DOMPurify, which keeps no `aria-*` or `data-*` attribute (TR-lmct-2). Links in answers are not clickable: each one is shown as plain
   text with its full address, for example `here (https://example.com/page)`
   (review round 1, RLM.1, 10 Dec).
 - **Forged answers.** Any answer can carry text the creator chose, on either

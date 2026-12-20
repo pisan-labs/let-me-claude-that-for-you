@@ -1,4 +1,5 @@
 /** A link's stored replay: the question, the answer, and how it was made. */
+import { cleanText } from './text';
 
 export const TONES = ['snarky', 'kind', 'teach'] as const;
 export type Tone = (typeof TONES)[number];
@@ -27,10 +28,14 @@ export interface StoredClip extends PublicClip {
   deleteHash: string;
 }
 
+/**
+ * The question is cleaned again on every read, so a link stored under an
+ * older, looser clean-up sends nothing hidden to "Continue in Claude" (RIC.2).
+ */
 export function toPublic(c: StoredClip): PublicClip {
   return {
     code: c.code,
-    question: c.question,
+    question: cleanText(c.question).text,
     answer: c.answer,
     tone: c.tone,
     source: c.source,
