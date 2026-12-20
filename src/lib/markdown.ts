@@ -76,7 +76,14 @@ export function renderMarkdown(md: string): string {
   } catch {
     return plainHtml(md);
   }
-  const clean = DOMPurify.sanitize(html, { ALLOWED_TAGS: [...ALLOWED_TAGS], ALLOWED_ATTR: [...ALLOWED_ATTR] });
+  // DOMPurify keeps aria-* and data-* whatever ALLOWED_ATTR says, so an
+  // answer could give a screen reader other words (TR-lmct-2, RIC.3).
+  const clean = DOMPurify.sanitize(html, {
+    ALLOWED_TAGS: [...ALLOWED_TAGS],
+    ALLOWED_ATTR: [...ALLOWED_ATTR],
+    ALLOW_ARIA_ATTR: false,
+    ALLOW_DATA_ATTR: false,
+  });
   // A template's content is inert: nothing in it loads or runs.
   const box = document.createElement('template');
   box.innerHTML = clean;

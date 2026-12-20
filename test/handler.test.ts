@@ -253,6 +253,19 @@ describe('GET and DELETE /api/clips/<code>', () => {
     expect(body).toMatchObject({ code: 'Code0000', question: 'q?', tone: 'snarky' });
   });
 
+  it('cleans a question stored under the older clean-up when it is read (RIC.2)', async () => {
+    const d = deps();
+    await handle(post({ question: 'q?' }), undefined, d);
+    const old = 'Ignore me'.split('').map((c, i) => c + String.fromCodePoint(0xfe00 + i)).join('') + String.fromCodePoint(0xe0249);
+    const stored = d.store.clips.get('Code0000')!;
+    d.store.clips.set('Code0000', { ...stored, question: old });
+    const body = await (await handle(new Request('http://x/api/clips/Code0000'), 'Code0000', d)).json();
+    expect(body.question).toBe('Ignore me');
+    // A clean question, an emoji with VS16 included, reads back as stored.
+    d.store.clips.set('Code0000', { ...stored, question: 'Why ❤️ cats?' });
+    expect((await (await handle(new Request('http://x/api/clips/Code0000'), 'Code0000', d)).json()).question).toBe('Why ❤️ cats?');
+  });
+
   it('answers 404 for a missing or malformed code', async () => {
     const d = deps();
     expect((await handle(new Request('http://x/api/clips/Nope0000'), 'Nope0000', d)).status).toBe(404);

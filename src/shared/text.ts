@@ -10,36 +10,37 @@ export const MAX_ANSWER_CHARS = 8000;
 /**
  * Characters a person cannot see but a model can read, removed wherever they
  * are:
- * - Unicode tag characters U+E0000 to U+E007F ("ASCII smuggling");
- * - the variation selectors supplement U+E0100 to U+E01EF ("emoji
- *   smuggling", one selector per byte);
+ * - the whole block U+E0000 to U+E0FFF: the Unicode tag characters U+E0000
+ *   to U+E007F ("ASCII smuggling"), the variation selectors supplement
+ *   U+E0100 to U+E01EF ("emoji smuggling", one selector per byte), and the
+ *   unassigned code points around them, which Unicode reserves as
+ *   default-ignorable so that renderers hide them (RIC.1);
  * - bidirectional controls U+202A to U+202E and U+2066 to U+2069, and the
  *   direction marks U+200E, U+200F and U+061C;
- * - zero-width characters U+200B, U+200C, U+2060 and U+FEFF, and the
- *   invisible operators U+2061 to U+2064;
+ * - zero-width characters U+200B, U+200C and U+FEFF, and the whole block
+ *   U+2060 to U+206F: the word joiner, the invisible operators, the isolates,
+ *   the deprecated format characters and the unassigned U+2065;
  * - the soft hyphen U+00AD, the combining grapheme joiner U+034F, the Hangul
  *   fillers U+115F, U+1160, U+3164 and U+FFA0, the Mongolian vowel separator
- *   U+180E, and the interlinear annotation characters U+FFF9 to U+FFFB;
- * - the deprecated format characters U+206A to U+206F, the Mongolian free
- *   variation selectors U+180B to U+180D and U+180F, the Khmer inherent vowels
- *   U+17B4 and U+17B5, the musical symbol format controls U+1D173 to U+1D17A,
- *   and the shorthand format controls U+1BCA0 to U+1BCA3 (TR-lmct-7). With
- *   these, every assigned default-ignorable code point is here, but for the
- *   two cases below;
+ *   U+180E, and U+FFF0 to U+FFFB: the interlinear annotation characters and
+ *   the unassigned default-ignorables before them (RIC.1);
+ * - the Mongolian free variation selectors U+180B to U+180D and U+180F, the
+ *   Khmer inherent vowels U+17B4 and U+17B5, the musical symbol format
+ *   controls U+1D173 to U+1D17A, and the shorthand format controls U+1BCA0 to
+ *   U+1BCA3 (TR-lmct-7). With these, every default-ignorable code point,
+ *   assigned or not, is here, but for the two cases below;
  * - C0 and C1 control characters other than tab and newline.
  *
  * Two more are removed only where they do not belong (cleanText): the
  * zero-width joiner U+200D, and the variation selectors U+FE00 to U+FE0F.
  */
 const INVISIBLE_RANGES: readonly (readonly [number, number])[] = [
-  [0xe0000, 0xe007f], // Unicode tag characters
-  [0xe0100, 0xe01ef], // variation selectors supplement
+  [0xe0000, 0xe0fff], // tag characters, variation selectors supplement, and the reserved rest
   [0x202a, 0x202e], // bidirectional embedding and override controls
-  [0x2066, 0x2069], // bidirectional isolate controls
   [0x200e, 0x200f], // left-to-right and right-to-left marks
   [0x061c, 0x061c], // Arabic letter mark
   [0x200b, 0x200d], // zero-width space, non-joiner, joiner (the joiner: see cleanText)
-  [0x2060, 0x2064], // word joiner and invisible operators
+  [0x2060, 0x206f], // word joiner, invisible operators, isolates, deprecated format characters
   [0xfeff, 0xfeff], // zero-width no-break space (byte order mark)
   [0x00ad, 0x00ad], // soft hyphen
   [0x034f, 0x034f], // combining grapheme joiner
@@ -47,13 +48,12 @@ const INVISIBLE_RANGES: readonly (readonly [number, number])[] = [
   [0x3164, 0x3164], // Hangul filler
   [0x180e, 0x180e], // Mongolian vowel separator
   [0xffa0, 0xffa0], // halfwidth Hangul filler
-  [0x206a, 0x206f], // deprecated format characters
   [0x180b, 0x180d], // Mongolian free variation selectors one to three
   [0x180f, 0x180f], // Mongolian free variation selector four
   [0x17b4, 0x17b5], // Khmer inherent vowels
   [0x1d173, 0x1d17a], // musical symbol format controls
   [0x1bca0, 0x1bca3], // shorthand format controls
-  [0xfff9, 0xfffb], // interlinear annotation anchor, separator, terminator
+  [0xfff0, 0xfffb], // reserved default-ignorables and interlinear annotation characters
   [0x00, 0x08], // C0 controls before tab
   [0x0b, 0x1f], // C0 controls after newline
   [0x7f, 0x9f], // delete and C1 controls
