@@ -49,3 +49,5 @@
 2026-12-11 [code] Admin panel at /admin (owner: "1A 2 yes 3 yes"): HintWise sign-in, admins only (session via Auth, admin via credits-grant, checked per request), every link newest first with search and in-page-confirmed delete; privacy line; own CSP for the admin page only.
 
 2026-12-11 [fix] Admin review round 1: admin only on credits-grant's own 200 answer for the signed-in email (RAP.1), default deny (RAP.2), Blobs calls within the budget and store errors as JSON 503 (RAP.3), no /admin in robots.txt (RAP.5), DEPLOY note on "Delete my account" (RAP.6).
+
+2026-12-20 [fix] Launch review CR: the link card (public/og.png, from scripts/og-card.html) now shows the HintWise mark and name, the app name and "Not affiliated with Anthropic.", with no claude.ai address bar; the 404 page carries the disclaimer; the README says the app is live.

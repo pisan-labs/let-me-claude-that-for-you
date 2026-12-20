@@ -4,7 +4,7 @@ Someone asked you something Claude could answer? Make a link that shows them
 how. The link replays the question being typed into a chat and Claude's real
 answer arriving, then offers to continue the conversation in Claude.
 
-It is a HintWise app (`letmeclaudethat.hintwise.org`, not live yet), in the
+It is a HintWise app, live at https://letmeclaudethat.hintwise.org, in the
 spirit of Let Me Google That For You. It is not affiliated with or endorsed by
 Anthropic. Claude is a trademark of Anthropic, PBC.
 
