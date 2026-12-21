@@ -3,39 +3,51 @@
   <head>
     <meta charset="utf-8" />
     <title>og card</title>
+    <!--
+      The link-preview card (public/og.png, 1200x630), rendered by scripts/make-og.mjs.
+      It must read as HintWise's at preview size: the HintWise mark and name, the app's
+      name, and "Not affiliated with Anthropic." No claude.ai address bar, and no
+      Anthropic or Claude logo or anything imitating one (the only mark is HintWise's,
+      copied from the footer).
+    -->
     <style>
       * { box-sizing: border-box; }
-      body { margin: 0; width: 1200px; height: 630px; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #f6f5f2; color: #1c1b1a; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 48px; padding: 72px; }
-      h1 { font-size: 76px; line-height: 1.02; margin: 0 0 24px; letter-spacing: -1.5px; }
-      p { font-size: 30px; line-height: 1.35; color: #5d5a55; margin: 0; }
-      .by { margin-top: 36px; font-size: 22px; color: #312e81; font-weight: 700; }
-      .win { background: #fff; border: 2px solid #d9d5cd; border-radius: 22px; box-shadow: 0 10px 40px rgb(0 0 0 / 8%); overflow: hidden; }
-      .bar { display: flex; gap: 10px; align-items: center; padding: 14px 18px; background: #f0eee9; border-bottom: 2px solid #d9d5cd; }
-      .bar i { width: 13px; height: 13px; border-radius: 50%; background: #d9d5cd; }
-      .addr { margin-left: 8px; flex: 1; padding: 6px 16px; border-radius: 99px; background: #fff; border: 2px solid #d9d5cd; font-size: 20px; color: #5d5a55; }
-      .chat { padding: 26px; display: flex; flex-direction: column; gap: 18px; }
-      .q { align-self: flex-end; background: #e8e6f6; padding: 14px 20px; border-radius: 22px 22px 6px 22px; font-size: 24px; max-width: 90%; }
-      .who { font-size: 17px; font-weight: 700; color: #5d5a55; }
+      body { margin: 0; width: 1200px; height: 630px; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #f6f5f2; color: #1c1b1a; display: grid; grid-template-rows: 1fr auto; }
+      .main { display: grid; grid-template-columns: 1.05fr 0.95fr; align-items: center; gap: 56px; padding: 56px 72px 40px; }
+      .brand { display: flex; align-items: center; gap: 16px; margin-bottom: 30px; font-size: 38px; font-weight: 800; color: #312e81; letter-spacing: -0.5px; }
+      .brand svg { width: 56px; height: 56px; }
+      h1 { font-size: 74px; line-height: 1.02; margin: 0 0 22px; letter-spacing: -1.5px; }
+      p { font-size: 29px; line-height: 1.35; color: #5d5a55; margin: 0; }
+      .replay { background: #fff; border: 2px solid #d9d5cd; border-radius: 22px; box-shadow: 0 10px 40px rgb(0 0 0 / 8%); padding: 26px 28px 30px; display: flex; flex-direction: column; gap: 18px; }
+      .label { font-size: 18px; font-weight: 700; color: #312e81; text-transform: uppercase; letter-spacing: 1.5px; }
+      .q { align-self: flex-end; background: #e8e6f6; padding: 14px 20px; border-radius: 22px 22px 6px 22px; font-size: 24px; max-width: 92%; }
+      .who { font-size: 17px; font-weight: 700; color: #5d5a55; margin-bottom: 4px; }
       .a { font-size: 22px; line-height: 1.45; }
       .a b { font-weight: 700; }
-      .cursor { position: relative; left: 230px; top: -6px; width: 34px; }
+      .band { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 24px 72px; background: #312e81; color: #fff; font-size: 30px; }
+      .band strong { font-weight: 800; }
+      .band span { color: #e0e7ff; font-weight: 600; }
     </style>
   </head>
   <body>
-    <div>
-      <h1>Let Me Claude That</h1>
-      <p>Someone thinks Claude can answer your question. Watch it happen, answer included.</p>
-      <div class="by">letmeclaudethat.hintwise.org</div>
-    </div>
-    <div class="win">
-      <div class="bar"><i></i><i></i><i></i><span class="addr">claude.ai</span></div>
-      <div class="chat">
+    <div class="main">
+      <div>
+        <div class="brand">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" aria-hidden="true"><rect width="1000" height="1000" rx="250" fill="#312E81"/><g transform="translate(0 1000) scale(1 -1)"><path fill="#FFFFFF" d="M557.1 253.2V441.5Q557.1 467.4 541.1 483.3Q525.2 499.3 500.7 499.3Q483.7 499.3 470.8 492.2Q457.8 485 450.4 471.8Q442.9 458.5 442.9 441.5L402.8 461.2Q402.8 500 419.1 529.2Q435.4 558.5 464.6 574.5Q493.9 590.4 532 590.4Q570.7 590.4 600 574.5Q629.2 558.5 645.2 530.3Q661.2 502 661.2 464.6V253.2ZM338.8 253.2V746.8H442.9V253.2Z"/><path fill="#FF7A45" d="M750 892.9 L781.4 781.4 L892.9 750 L781.4 718.6 L750 607.1 L718.6 718.6 L607.1 750 L718.6 781.4Z"/></g></svg>
+          HintWise
+        </div>
+        <h1>Let Me Claude That</h1>
+        <p>A link that replays your question and a real AI answer. Made by HintWise.</p>
+      </div>
+      <div class="replay">
+        <div class="label">An example HintWise replay</div>
         <div class="q">How do I take a screenshot on a Mac?</div>
         <div>
-          <div class="who">Claude</div>
+          <div class="who">Example answer</div>
           <div class="a">Press <b>Shift + Command + 3</b> for the whole screen, or <b>Shift + Command + 4</b> to drag over the part you want.</div>
         </div>
       </div>
     </div>
+    <div class="band"><strong>Not affiliated with Anthropic.</strong><span>letmeclaudethat.hintwise.org</span></div>
   </body>
 </html>
